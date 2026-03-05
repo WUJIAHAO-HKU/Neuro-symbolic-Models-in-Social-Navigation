@@ -1,0 +1,175 @@
+\documentclass[border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{shapes,arrows,positioning,fit,backgrounds,decorations.pathreplacing,calc,matrix}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% 定义颜色
+\definecolor{sensorblue}{RGB}{100,149,237}
+\definecolor{featuregreen}{RGB}{144,238,144}
+\definecolor{symbolorange}{RGB}{255,165,0}
+\definecolor{reasoningpurple}{RGB}{186,85,211}
+\definecolor{planningred}{RGB}{220,20,60}
+\definecolor{trainingyellow}{RGB}{255,215,0}
+
+\begin{document}
+
+% ========== 子图1：整体系统架构 ==========
+\begin{tikzpicture}[
+    sensor/.style={rectangle, rounded corners=3pt, draw=black, fill=sensorblue!30, 
+                   text width=1.8cm, text centered, minimum height=0.7cm, font=\tiny},
+    feature/.style={rectangle, rounded corners=3pt, draw=black, fill=featuregreen!30,
+                    text width=1.8cm, text centered, minimum height=0.7cm, font=\tiny},
+    symbol/.style={rectangle, rounded corners=3pt, draw=black, fill=symbolorange!30,
+                   text width=1.8cm, text centered, minimum height=0.7cm, font=\tiny},
+    reasoning/.style={rectangle, rounded corners=3pt, draw=black, fill=reasoningpurple!30,
+                      text width=1.8cm, text centered, minimum height=0.7cm, font=\tiny},
+    planning/.style={rectangle, rounded corners=3pt, draw=black, fill=planningred!30,
+                     text width=1.8cm, text centered, minimum height=0.7cm, font=\tiny},
+    arrow/.style={->, >=stealth, thick, color=blue!70}
+]
+
+\node[sensor] (lidar) at (0,0) {3D LiDAR};
+\node[sensor] (depth) at (2,0) {Depth};
+\node[sensor] (rgb) at (4,0) {RGB};
+\node[sensor] (imu) at (6,0) {IMU};
+
+\node[feature] (fusion) at (3,-1.5) {Feature\\Fusion};
+
+\node[symbol] (grounding) at (3,-3) {Symbolic\\Grounding};
+
+\node[symbol] (pred) at (3,-4.5) {Predicates};
+
+\node[reasoning] (tom) at (3,-6) {ToM\\Reasoning};
+
+\node[planning] (hrl) at (3,-7.5) {HRL\\Planning};
+
+\node[planning] (action) at (3,-9) {Actions};
+
+\draw[arrow] (lidar) -- (fusion);
+\draw[arrow] (depth) -- (fusion);
+\draw[arrow] (rgb) -- (fusion);
+\draw[arrow] (imu) -- (fusion);
+\draw[arrow] (fusion) -- (grounding);
+\draw[arrow] (grounding) -- (pred);
+\draw[arrow] (pred) -- (tom);
+\draw[arrow] (tom) -- (hrl);
+\draw[arrow] (hrl) -- (action);
+
+\node[above=0.2cm of lidar, font=\small\bfseries] {(a) System Architecture};
+
+\end{tikzpicture}
+
+% ========== 子图2：训练流程 ==========
+\begin{tikzpicture}[
+    data/.style={cylinder, shape border rotate=90, draw=black, fill=gray!30,
+                 text width=1.5cm, text centered, minimum height=0.8cm, font=\tiny},
+    training/.style={rectangle, rounded corners=3pt, draw=black, fill=trainingyellow!30,
+                     text width=2cm, text centered, minimum height=0.7cm, font=\tiny},
+    model/.style={rectangle, rounded corners=3pt, draw=black, fill=blue!30,
+                  text width=1.5cm, text centered, minimum height=0.7cm, font=\tiny},
+    arrow/.style={->, >=stealth, thick, color=blue!70},
+    trainarrow/.style={->, >=stealth, thick, color=red!70, dashed}
+]
+
+\node[data] (data) at (0,0) {Sensor\\Data};
+
+\node[training] (feat) at (3,0) {Feature\\Extraction};
+
+\node[training] (label) at (6,0) {Label\\Generation};
+
+\node[model] (mlp) at (3,-2) {MLP\\Model};
+
+\node[training] (loss) at (6,-2) {Loss\\$\mathcal{L}_{BCE}$};
+
+\node[model] (trained) at (3,-4) {Trained\\Model};
+
+\draw[arrow] (data) -- (feat);
+\draw[arrow] (feat) -- (label);
+\draw[trainarrow] (feat) -- (mlp);
+\draw[trainarrow] (label) -- (loss);
+\draw[trainarrow] (mlp) -- (loss);
+\draw[arrow] (loss) to[out=270,in=90] (trained);
+\draw[trainarrow] (trained) to[out=90,in=270] (mlp);
+
+\node[above=0.2cm of data, font=\small\bfseries] {(b) Training Pipeline};
+
+\end{tikzpicture}
+
+% ========== 子图3：符号语义提取 ==========
+\begin{tikzpicture}[
+    feature/.style={rectangle, rounded corners=3pt, draw=black, fill=featuregreen!30,
+                    text width=1.5cm, text centered, minimum height=0.7cm, font=\tiny},
+    symbol/.style={rectangle, rounded corners=3pt, draw=black, fill=symbolorange!30,
+                   text width=1.5cm, text centered, minimum height=0.7cm, font=\tiny},
+    semantic/.style={ellipse, draw=black, fill=purple!30,
+                     text width=1.5cm, text centered, minimum height=0.7cm, font=\tiny},
+    arrow/.style={->, >=stealth, thick, color=blue!70}
+]
+
+\node[feature] (f1) at (0,0) {$\mathbf{f}_1$};
+\node[feature] (f2) at (2,0) {$\mathbf{f}_2$};
+\node[feature] (f3) at (4,0) {$\mathbf{f}_3$};
+\node[feature] (fn) at (6,0) {$\mathbf{f}_n$};
+
+\node[symbol] (p1) at (0,-2) {$p_1$};
+\node[symbol] (p2) at (2,-2) {$p_2$};
+\node[symbol] (p3) at (4,-2) {$p_3$};
+\node[symbol] (pn) at (6,-2) {$p_n$};
+
+\node[semantic] (s1) at (0,-4) {CloseTo};
+\node[semantic] (s2) at (2,-4) {MovingFast};
+\node[semantic] (s3) at (4,-4) {HighRisk};
+\node[semantic] (sn) at (6,-4) {$\cdots$};
+
+\draw[arrow] (f1) -- (p1);
+\draw[arrow] (f2) -- (p2);
+\draw[arrow] (f3) -- (p3);
+\draw[arrow] (fn) -- (pn);
+
+\draw[arrow] (p1) -- (s1);
+\draw[arrow] (p2) -- (s2);
+\draw[arrow] (p3) -- (s3);
+\draw[arrow] (pn) -- (sn);
+
+\node[above=0.2cm of f1, font=\small\bfseries] {(c) Symbol Semantics};
+
+\end{tikzpicture}
+
+% ========== 子图4：ToM推理流程 ==========
+\begin{tikzpicture}[
+    symbol/.style={rectangle, rounded corners=3pt, draw=black, fill=symbolorange!30,
+                   text width=1.5cm, text centered, minimum height=0.7cm, font=\tiny},
+    reasoning/.style={rectangle, rounded corners=3pt, draw=black, fill=reasoningpurple!30,
+                      text width=1.5cm, text centered, minimum height=0.7cm, font=\tiny},
+    rule/.style={rectangle, rounded corners=3pt, draw=black, fill=yellow!30,
+                 text width=1.5cm, text centered, minimum height=0.7cm, font=\tiny},
+    arrow/.style={->, >=stealth, thick, color=blue!70}
+]
+
+\node[symbol] (close) at (0,0) {CloseTo};
+\node[symbol] (fast) at (2,0) {MovingFast};
+\node[symbol] (risk) at (4,0) {HighRisk};
+
+\node[rule] (rule1) at (0,-2) {Rule 1};
+\node[rule] (rule2) at (2,-2) {Rule 2};
+\node[rule] (rule3) at (4,-2) {Rule 3};
+
+\node[reasoning] (intent) at (0,-4) {Intention};
+\node[reasoning] (goal) at (2,-4) {Goal};
+\node[reasoning] (mental) at (4,-4) {Mental\\State};
+
+\draw[arrow] (close) -- (rule1);
+\draw[arrow] (fast) -- (rule2);
+\draw[arrow] (risk) -- (rule3);
+
+\draw[arrow] (rule1) -- (intent);
+\draw[arrow] (rule2) -- (goal);
+\draw[arrow] (rule3) -- (mental);
+
+\node[above=0.2cm of close, font=\small\bfseries] {(d) ToM Reasoning};
+
+\end{tikzpicture}
+
+\end{document}
+

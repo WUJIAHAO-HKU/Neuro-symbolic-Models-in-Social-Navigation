@@ -1,0 +1,7 @@
+numpy<2.0  # cv_bridge requires NumPy 1.x
+PyYAML>=6.0
+pandas>=2.0
+scipy>=1.10
+matplotlib>=3.7
+ultralytics>=8.0.0
+opencv-python>=4.5.0,<4.9.0  # Compatible with NumPy 1.x (required by cv_bridge)

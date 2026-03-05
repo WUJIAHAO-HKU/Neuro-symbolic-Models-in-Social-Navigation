@@ -1,0 +1,26 @@
+rules:
+  - name: maintain_distance
+    conditions:
+      - predicate: CloseTo
+        confidence_gt: 0.5
+    actions:
+      - type: intention
+        template: "expand_buffer({human})"
+  - name: yield_fast_moving
+    conditions:
+      - predicate: MovingFast
+        confidence_gt: 0.4
+    actions:
+      - type: goal
+        template: "yield_to({human})"
+  - name: elevator_high_risk
+    conditions:
+      - predicate: HighRisk
+        confidence_gt: 0.3
+    actions:
+      - type: belief
+        template: "机器人认为{human}相信电梯门即将关闭"
+      - type: goal
+        template: "机器人推断{human}想要赶上电梯"
+      - type: intention
+        template: "机器人预测{human}可能突然加速"

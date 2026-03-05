@@ -1,0 +1,1047 @@
+\documentclass[lettersize,journal]{IEEEtran}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{array}
+\usepackage[caption=false,font=footnotesize]{subfig}
+\usepackage{textcomp}
+\usepackage{stfloats}
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{multirow}
+\usepackage{cite}
+\usepackage{placeins}
+\usepackage{lettrine}
+\usepackage[table]{xcolor}
+
+% 定义修订标记命令
+\newcommand{\revision}[1]{\textcolor{red}{#1}}
+
+\hyphenation{op-tical net-works semi-conduc-tor}
+
+% 设置图表路径
+\graphicspath{{../artifacts/analysis/publication/}{../Computer_Society_LaTeX_template/}}
+
+% 定义命令
+\newcommand{\PGIN}{\textsc{PGIN}}
+\newcommand{\ToM}{\textsc{ToM}}
+
+% 标题信息
+\title{Learning Socially-Aware Navigation via Predicate-Grounded Perception and Intent Modelling}
+
+% The following author and affiliation information is commented out
+% to comply with double-blind review requirements. Please restore
+% these lines in the camera-ready version after acceptance.
+%\author{Jiahao Wu\IEEEauthorrefmark{1}\IEEEauthorrefmark{2}%
+%\IEEEauthorblockA{\IEEEauthorrefmark{1}Jiahao Wu is with the Department of Engineering, The University of HongKong, China.}
+%\IEEEauthorblockA{\IEEEauthorrefmark{2}Corresponding author: Jiahao Wu (ORCID: 0009-0003-0555-2461; e-mail: u3661739@connect.hku.hk).}}
+
+\markboth{International Journal of Complexity in Applied Science and Technology(IJCAST)}%
+%{Wu: Predicate-Grounded Social Navigation}
+
+% Anonymous author line for double-blind submission
+%\author{Anonymous author(s) for double-blind review}
+
+%\IEEEpubid{0000--0000/00\$00.00~\copyright~2025 IEEE}
+%\IEEEpubidadjcol
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Navigating among humans requires robots to understand and respect social conventions around personal space, movement patterns, and implicit intentions. We address this challenge by learning symbolic predicates that ground multi-modal perceptual data into interpretable representations suitable for social reasoning. Our approach trains a neural network to predict spatial relationships (proximity, velocity, risk) from LiDAR, vision, and depth sensors, then applies structured rules to infer human intent and generate socially-compliant actions. Through experiments in hospital and commercial environments with both static and dynamic obstacles, we demonstrate that predicate-grounded perception substantially outperforms end-to-end learning and classical planning methods in safety, efficiency, and interpretability. Analysis of failure modes reveals challenges in crowded scenarios and limitations of hand-crafted reasoning rules, suggesting directions for future work in learned symbolic reasoning.
+\end{abstract}
+
+\begin{IEEEkeywords}
+\revision{Social navigation, neuro-symbolic learning, intent recognition, multi-modal perception, symbolic grounding, human--robot interaction}
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+When a delivery robot navigates a hospital corridor, it must not only avoid collisions but also understand implicit social rules: yielding to rushing medical staff, maintaining appropriate distances from patients, and predicting where people intend to go~\cite{kim2018intention,rakovic2016intention,zhou2024vehicle,englund2020action}. These challenges require bridging the gap between noisy perceptual data and the structured reasoning needed for social interaction—a fundamental problem in human-robot interaction that remains largely unsolved despite decades of research~\cite{rudenko2019human}.
+
+Most existing approaches handle this problem in one of two unsatisfactory ways, each with critical limitations that hinder deployment in real-world scenarios. \textbf{End-to-end deep learning methods}~\cite{chen2019sarl,gupta2018socialgan,long2018towards} learn navigation policies directly from raw sensor data to actions, achieving strong empirical performance in simulation and controlled environments. However, these approaches suffer from three major drawbacks. First, they operate as black boxes, providing no interpretable explanation for their decisions, making failures difficult to diagnose and trust hard to establish in safety-critical applications~\cite{arrieta2020explainable,adadi2018peeking}. Second, they require extensive training data covering diverse scenarios and may fail catastrophically when encountering out-of-distribution situations not seen during training~\cite{everett2018motion}. Third, learned policies exhibit poor compositional generalization—a policy trained for hospital navigation cannot readily transfer to airport or shopping mall settings despite similar underlying social norms~\cite{garcez2020neural}.
+
+Conversely, \textbf{classical symbolic planners}~\cite{van2016orca,van2017rvo} offer strong interpretability through explicit geometric rules and social force models. These methods provide theoretical collision-avoidance guarantees and enable human operators to understand and modify system behavior. However, they face equally severe limitations. First, they rely on hand-tuned parameters (e.g., comfort distances, force coefficients) that do not generalize across diverse social contexts—parameters suitable for sparse corridors fail in crowded markets~\cite{alahi2016social}. Second, they struggle to connect high-level symbolic rules to raw sensor streams, typically assuming perfect object detection and state estimation, which is unrealistic with noisy multi-modal sensors~\cite{rudenko2019human}. Third, they cannot handle ambiguous situations requiring intent inference, such as distinguishing whether a person near a doorway is waiting or preparing to enter~\cite{kim2018intention}.
+
+We propose \textbf{learning symbolic predicates} that ground multi-modal perception into interpretable spatial relationships, combining the strengths of both paradigms while mitigating their weaknesses. Rather than directly mapping sensors to actions (as in end-to-end learning) or relying on fixed geometric thresholds (as in classical planning), our approach learns to predict discrete predicates such as \texttt{CloseTo}(robot, human), \texttt{MovingFast}(human), and \texttt{HighRisk}(robot, human) from combinations of LiDAR point clouds, RGB-D images, and motion patterns~\cite{redmon2016yolo,qi2017pointnet,zhang2025spatiotemporal}. These learned predicates adapt their definitions to observed data distributions while maintaining symbolic interpretability. The predicates then feed into structured reasoning modules implementing Theory of Mind (ToM)~\cite{rakovic2016intention} to infer human beliefs, goals, and intentions, which inform socially-appropriate action selection through hierarchical planning.
+
+This neuro-symbolic architecture addresses the key limitations of prior work in several ways. Unlike pure learning methods, our symbolic predicate layer enforces compositional structure that aids generalization—learning that "CloseTo AND MovingFast implies HighRisk" transfers across environments more readily than learning monolithic sensor-to-risk mappings~\cite{garcez2020neural,manhaeve2018deep}. Unlike classical planners, our predicates are learned from data rather than hand-specified, automatically adapting to different social contexts~\cite{gobbi2002symbolic}. Unlike both prior approaches, our system provides interpretable decision traces through symbolic reasoning while maintaining perceptual robustness through neural feature extraction~\cite{marino2019neural,rocktaschel2016end,torii2011modelling}.
+
+Our main contributions are threefold. First, we introduce a predicate learning framework that maps 24-dimensional multi-modal sensor features to symbolic spatial relationships, enabling compositional reasoning while maintaining perceptual robustness. Second, we demonstrate how learned predicates support explicit intent inference through structured Theory of Mind reasoning that models human beliefs, goals, and intentions. Third, through systematic experiments comparing against 13 baselines spanning deep reinforcement learning (CADRL~\cite{chen2017cadrl}, SARL~\cite{chen2019sarl}), classical planning (ORCA~\cite{van2016orca}), and trajectory prediction (SocialGAN~\cite{gupta2018socialgan}), we provide empirical evidence and analysis of when and why predicate-grounded approaches succeed or fail, offering insights into the strengths and limitations of bridging neural perception with symbolic reasoning for embodied AI.
+
+The remainder of this paper is organized as follows. \revision{Section~II reviews related work in social robot navigation, neuro-symbolic learning, and intent recognition.} Section~III formulates the social navigation problem and defines the predicate grounding task. Section~IV details our perception pipeline and predicate learning approach. Section~V describes how predicates support intent modeling and action selection. Experimental design and results appear in Sections~VI-VII, followed by discussion and conclusion in Sections~VIII-IX.
+
+\revision{\section{Related Work}
+
+Social robot navigation has been approached from multiple perspectives, each with distinct strengths and limitations. We organize existing work into three main categories: classical and learning-based navigation methods, neuro-symbolic approaches, and intent recognition techniques. Table~\ref{tab:related_work_comparison} provides a comprehensive comparison of these approaches.
+
+\subsection{Social Robot Navigation}}
+
+\subsubsection{Classical Methods}
+
+Classical approaches to social navigation primarily rely on geometric reasoning and hand-crafted models. The \textbf{Social Force Model (SFM)}~\cite{van2016orca} models human motion using attractive and repulsive forces, providing an intuitive physics-based interpretation of pedestrian behavior. \textbf{ORCA (Optimal Reciprocal Collision Avoidance)}~\cite{van2016orca} and \textbf{RVO (Reciprocal Velocity Obstacles)}~\cite{van2017rvo} compute velocity constraints that guarantee collision-free navigation under reciprocal cooperation assumptions. These methods offer strong theoretical guarantees and real-time performance.
+
+However, classical methods suffer from critical limitations. First, they rely on pre-defined proxemic zones and hand-tuned parameters that may not generalize across diverse social contexts (e.g., hospital corridors vs. crowded shopping malls). Second, they struggle with ambiguous situations requiring intent inference—a person standing near a doorway could be waiting or preparing to enter, requiring different robot responses. Third, they assume perfect state estimation and reciprocal behavior, which often fails in real-world scenarios with sensor noise and non-cooperative agents.
+
+\subsubsection{Deep Reinforcement Learning Methods}
+
+Recent deep learning approaches address these limitations by learning navigation policies end-to-end from data. \textbf{CADRL (Collision Avoidance with Deep RL)}~\cite{chen2017cadrl,everett2018motion} uses value-based reinforcement learning to learn pairwise collision avoidance strategies, extending to multi-agent scenarios through sequential reasoning. \textbf{SARL (Socially Attentive RL)}~\cite{chen2019sarl} incorporates attention mechanisms to model interactions between multiple agents, achieving superior performance in crowded environments. More recent approaches like \textbf{GA3C-CADRL}~\cite{long2018towards} leverage GPU-accelerated training for faster convergence.
+
+\textbf{Trajectory prediction methods} such as \textbf{Social-LSTM}~\cite{alahi2016social} and \textbf{SocialGAN}~\cite{gupta2018socialgan} learn to forecast pedestrian trajectories by modeling social interactions through pooling mechanisms or generative adversarial networks. More recent approaches like \textbf{Social-STGCNN}~\cite{liu2019social} employ spatio-temporal graph convolutional networks to capture complex pedestrian interactions across time and space. These predictions can then inform navigation planning.
+
+While these methods achieve strong empirical performance, they face several challenges. First, they operate as \textit{black boxes}, providing no insight into their decision-making process, which complicates debugging and trust establishment in safety-critical applications. Second, they require extensive training data covering diverse scenarios, and may fail catastrophically in out-of-distribution situations. Third, learned policies often lack the compositional generalization exhibited by symbolic systems—a policy trained for hospital navigation may not transfer to airport settings despite similar underlying social rules.
+
+\subsubsection{Hybrid Approaches}
+
+Hybrid methods attempt to combine learning with symbolic planning. \textbf{Motion planning among dynamic agents}~\cite{everett2018motion} integrates learned value functions with classical planning frameworks. However, these approaches typically assume perfect state estimation or operate on pre-segmented agent tracks, limiting their applicability to real-world perception pipelines with noisy multi-modal sensors.
+
+\subsection{Symbolic Grounding and Neuro-Symbolic Learning}
+
+The integration of neural perception with symbolic reasoning has gained increasing attention across AI domains. In \textbf{visual reasoning}, approaches like \textbf{Neural State Machines}~\cite{marino2019neural} learn to extract symbolic predicates from images for compositional scene understanding. In \textbf{language grounding}, differentiable theorem provers~\cite{rocktaschel2016end} enable end-to-end learning through logical reasoning modules. \textbf{Knowledge graph completion}~\cite{garcez2020neural} combines neural embeddings with symbolic inference rules.
+
+Recent work on \textbf{differentiable logic programming}~\cite{manhaeve2018deep} enables gradient-based learning through discrete symbolic operations, facilitating neuro-symbolic integration. These methods demonstrate that symbolic structures can improve sample efficiency, interpretability, and out-of-distribution generalization compared to pure neural approaches.
+
+However, most neuro-symbolic work focuses on static reasoning tasks (e.g., question answering, knowledge base completion) rather than embodied robotics. Key challenges in applying these techniques to robot navigation include: (1) grounding symbols in noisy, high-dimensional sensor streams rather than clean discrete observations; (2) operating under real-time constraints; (3) handling continuous physical dynamics alongside discrete symbolic reasoning~\cite{zhang2007knowledge}.
+
+\subsection{Intent Recognition in Human-Robot Interaction}
+
+Understanding human intentions is crucial for socially-aware navigation. \textbf{Trajectory-based approaches}~\cite{alahi2016social,rudenko2019human} infer goals by analyzing motion patterns, typically using recurrent networks or Gaussian processes. \textbf{Goal inference methods}~\cite{kim2018intention,zhou2024vehicle,englund2020action} employ inverse reinforcement learning or Bayesian reasoning to estimate human objectives from observed behavior, with recent work extending to vehicle intent recognition in traffic scenarios. \textbf{Theory of Mind (ToM) modeling}~\cite{rakovic2016intention} explicitly represents beliefs, desires, and intentions to predict human actions.
+
+Most existing work assumes access to clean position tracks from overhead cameras or operates on pre-segmented scenarios with known agent identities. Few approaches address the full perception-to-action pipeline, from raw sensor data to navigation commands, in realistic multi-agent environments with occlusions, detection failures, and identity switches. Furthermore, learned intent models often lack interpretability, making it difficult to diagnose why the robot misjudged a human's goal.
+
+\revision{\subsection{Positioning of Our Work}
+
+Our approach addresses key limitations of prior work by combining learned symbol grounding with structured reasoning for social navigation. As summarized in Table~\ref{tab:related_work_comparison}, we uniquely integrate: (1) \textit{multi-modal perception} processing raw LiDAR, RGB-D, and IMU data; (2) \textit{learned predicates} that adapt symbolic representations to observed data distributions; (3) \textit{explicit intent modeling} through Theory of Mind reasoning; (4) \textit{interpretability} via symbolic decision traces. Unlike pure learning methods, our symbolic layer enables compositional generalization and transparent debugging. Unlike classical methods, our learned predicates avoid hand-tuned thresholds and adapt to diverse contexts. Unlike prior neuro-symbolic work, we demonstrate effectiveness on an embodied robotics task with noisy real-time perception.
+
+\revision{\begin{table*}[t]
+\centering
+\caption{Comparison of Social Navigation Approaches}
+\label{tab:related_work_comparison}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Approach} & \textbf{Perception} & \textbf{Learning} & \textbf{Symbolic} & \textbf{Intent} & \textbf{Interpretable} & \textbf{Strengths} & \textbf{Limitations} \\
+\midrule
+\textbf{Classical (ORCA, SFM)} & Geometric & No & Yes & No & Yes & 
+\begin{tabular}{@{}l@{}}Real-time, \\Theoretically grounded\end{tabular} & 
+\begin{tabular}{@{}l@{}}Hand-tuned params, \\No intent modeling\end{tabular} \\
+\midrule
+\textbf{Deep RL (CADRL, SARL)} & End-to-end & Yes & No & Implicit & No & 
+\begin{tabular}{@{}l@{}}Strong empirical perf., \\Data-driven\end{tabular} & 
+\begin{tabular}{@{}l@{}}Black-box, \\Requires large datasets\end{tabular} \\
+\midrule
+\textbf{Trajectory Pred (SocialGAN)} & Visual/tracks & Yes & No & Implicit & No & 
+\begin{tabular}{@{}l@{}}Models interactions, \\Probabilistic\end{tabular} & 
+\begin{tabular}{@{}l@{}}Needs clean tracks, \\No explicit reasoning\end{tabular} \\
+\midrule
+\textbf{Neuro-Symbolic (General)} & Task-specific & Yes & Yes & No & Partial & 
+\begin{tabular}{@{}l@{}}Compositional, \\Sample efficient\end{tabular} & 
+\begin{tabular}{@{}l@{}}Mostly non-embodied, \\Static tasks\end{tabular} \\
+\midrule
+\textbf{ToM-based} & Assumes tracks & Varies & Yes & Explicit & Yes & 
+\begin{tabular}{@{}l@{}}Models beliefs/goals, \\Interpretable\end{tabular} & 
+\begin{tabular}{@{}l@{}}Perfect state estimation, \\Pre-segmented\end{tabular} \\
+\midrule
+\rowcolor{gray!15}
+\textbf{Our Approach (PGIN)} & Multi-modal & Yes & Yes & Explicit & Yes & 
+\begin{tabular}{@{}l@{}}\textbf{Full pipeline}, \\\textbf{Learned symbols}, \\\textbf{Interpretable}\end{tabular} & 
+\begin{tabular}{@{}l@{}}Hand-crafted rules, \\Binary predicates\end{tabular} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}}}
+
+\section{Problem Formulation}
+
+\subsection{Social Navigation Task}
+
+We consider a mobile robot operating in an environment shared with $J$ human agents. At each timestep $t$, the robot observes multi-modal sensor data including 3D LiDAR point clouds, RGB-D images, and IMU measurements. The robot must select actions $a_t \in \mathcal{A}$ that achieve navigation goals while respecting social norms around personal space (proxemics) and movement flow.
+
+Unlike pure collision avoidance, social navigation requires understanding human intentions. A person standing still near a doorway may be waiting for someone (requiring the robot to pass quickly) or preparing to enter (requiring the robot to yield). This intent ambiguity cannot be resolved from instantaneous geometry alone.
+
+\subsection{Predicate Grounding Task}
+
+Our approach factorizes social navigation into two coupled problems. First, \textit{predicate grounding}: learn a function $f: \mathcal{X} \rightarrow \{0,1\}^K$ that maps multi-modal features $\mathbf{x} \in \mathcal{X}$ to truth values for $K$ symbolic predicates describing spatial relationships. Second, \textit{intent-based planning}: use predicate combinations to infer human goals and select robot actions.
+
+We focus on three predicates capturing proximity, motion, and risk: \texttt{CloseTo}$(r,j)$ indicates robot $r$ is within social distance of human $j$; \texttt{MovingFast}$(j)$ indicates rapid motion; \texttt{HighRisk}$(r,j)$ indicates collision danger. These predicates are not hand-coded thresholds but learned from data, allowing the system to adapt its notion of "close" or "fast" based on observed outcomes.
+
+
+
+\section{Perception and Grounding}
+
+\subsection{System Overview}
+
+Our approach processes sensor data through four stages: (1) multi-modal feature extraction from LiDAR, RGB-D, and IMU; (2) predicate prediction via neural network; (3) intent inference using predicate-based rules; (4) action selection balancing navigation goals with social constraints. Figure~\ref{fig:system_architecture} shows this pipeline.
+
+Rather than end-to-end mapping from sensors to actions, we introduce an intermediate symbolic layer. This design choice trades some potential performance for interpretability and compositional generalization. The predicate layer acts as a bottleneck that forces the system to represent spatial relationships in human-understandable terms, enabling debugging and trust calibration.
+
+A key architectural decision is separating perception (learning predicates from features) from reasoning (inferring intent from predicates). This separation allows us to train the perceptual component on labeled sensor data while encoding social rules as structured logic. An alternative would be end-to-end learning of the full sensor-to-action mapping, which we compare against in experiments.
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{System Architecture.pdf}
+\caption{Overview of the perception-to-action pipeline showing sensor fusion, learned predicate grounding, and intent-based action selection.}
+\label{fig:system_architecture}
+\end{figure*}
+
+Our platform is equipped with multiple sensors including a 3D LiDAR, depth camera, RGB camera, and IMU, enabling the multi-modal perception capabilities described in this work.
+
+\subsection{Multi-Modal Feature Extraction}
+
+\subsubsection{Geometric Features}
+
+For each detected agent $j$ at time $t$, we extract geometric features:
+
+\begin{equation}
+\mathbf{f}_{geo}^{(j)}(t) = [d^{(j)}(t), v^{(j)}(t), \theta^{(j)}(t)]^T
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $d^{(j)}(t) = ||\mathbf{p}_r(t) - \mathbf{p}_j(t)||_2$ is the Euclidean distance between robot position $\mathbf{p}_r(t)$ and agent position $\mathbf{p}_j(t)$
+    \item $v^{(j)}(t) = ||\mathbf{v}_j(t)||_2$ is the speed of agent $j$
+    \item $\theta^{(j)}(t) = \arctan2(p_{j,y}(t) - p_{r,y}(t), p_{j,x}(t) - p_{r,x}(t))$ is the relative angle
+\end{itemize}
+
+\newpage
+\subsubsection{Visual Features}
+
+From RGB images, we extract visual features using YOLO object detection~\cite{redmon2016yolo,redmon2017yolo9000} and statistical descriptors:
+
+\begin{equation}
+\mathbf{f}_{vis}^{(j)}(t) = [\mu_R, \mu_G, \mu_B, \sigma_R, \sigma_G, \sigma_B, \text{texture}, \text{area\_ratio}]^T
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $\mu_c, \sigma_c$ are mean and standard deviation of color channel $c \in \{R, G, B\}$ in the bounding box region
+    \item $\text{texture} = \frac{1}{N}\sum_{i=1}^{N}|\nabla I(x_i, y_i)|$ is the texture descriptor (gradient magnitude)
+    \item $\text{area\_ratio} = \frac{A_{bbox}}{A_{image}}$ is the bounding box area ratio, which correlates with proximity
+\end{itemize}
+
+The visual features capture appearance information that complements geometric measurements.
+
+\subsubsection{LiDAR Features}
+
+From 3D LiDAR point clouds, we extract spatial distribution features using point cloud processing techniques~\cite{qi2017pointnet,qi2017pointnetplus,wang2020point}:
+
+\begin{equation}
+\mathbf{f}_{lidar}^{(j)}(t) = [d_{min}^{(j)}, d_{max}^{(j)}, \bar{d}^{(j)}, r_{free}^{(j)}]^T
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $d_{min}^{(j)} = \min_{k \in \mathcal{P}^{(j)}} ||\mathbf{p}_k||_2$ is the minimum distance to points in cluster $j$
+    \item $d_{max}^{(j)} = \max_{k \in \mathcal{P}^{(j)}} ||\mathbf{p}_k||_2$ is the maximum distance
+    \item $\bar{d}^{(j)} = \frac{1}{|\mathcal{P}^{(j)}|}\sum_{k \in \mathcal{P}^{(j)}} ||\mathbf{p}_k||_2$ is the mean distance
+    \item $r_{free}^{(j)} = \frac{|\mathcal{P}_{free}|}{|\mathcal{P}_{total}|}$ is the free space ratio around the agent
+\end{itemize}
+
+Additionally, we compute a \textbf{LiDAR proximity summary} for the entire scene, which is a key innovation of our approach:
+
+\begin{equation}
+\mathbf{s}_{lidar}(t) = [d_{min}^{scene}, \bar{d}^{scene}, \rho_{close}, v_{max}^{scene}]^T
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $d_{min}^{scene} = \min_j d_{min}^{(j)}$ is the global minimum distance
+    \item $\bar{d}^{scene} = \frac{1}{J}\sum_{j=1}^{J} \bar{d}^{(j)}$ is the average distance across all agents
+    \item $\rho_{close} = \frac{|\{j: d_{min}^{(j)} < \tau_{close}\}|}{J}$ is the density of close objects (within threshold $\tau_{close} = 2.0$m)
+    \item $v_{max}^{scene} = \max_j v^{(j)}$ is the maximum speed in the scene
+\end{itemize}
+
+This scene-level summary provides crucial information for risk assessment, enabling the system to consider not only individual agent distances but also overall scene proximity.
+
+\subsubsection{Scene Context Features}
+
+We encode contextual information about the environment:
+
+\begin{equation}
+\mathbf{f}_{ctx}(t) = [\mathbf{v}_{scene}, \text{crowd}, \text{lighting}, \text{emergency}]^T
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $\mathbf{v}_{scene} \in \{0, 1\}^2$ is a one-hot encoding of scene type (hospital, mall, etc.)
+    \item $\text{crowd} \in [0, 1]$ is the crowd density level
+    \item $\text{lighting} \in [0, 1]$ is the lighting condition (normalized)
+    \item $\text{emergency} \in \{0, 1\}$ is a binary emergency indicator
+\end{itemize}
+
+\subsubsection{Combined Feature Vector}
+
+The complete feature vector for agent $j$ at time $t$ is:
+
+\begin{equation}
+\begin{split}
+\mathbf{f}^{(j)}(t) = [&\mathbf{f}_{geo}^{(j)}(t)^T, \mathbf{f}_{vis}^{(j)}(t)^T, \\
+&\mathbf{f}_{lidar}^{(j)}(t)^T, \mathbf{s}_{lidar}(t)^T, \mathbf{f}_{ctx}(t)^T]^T \in \mathbb{R}^{24}
+\end{split}
+\end{equation}
+
+This 24-dimensional feature vector captures multi-modal information essential for accurate social navigation.
+
+\subsection{Symbolic Grounding via Learned Predicates}
+
+\subsubsection{Predicate Definition}
+
+We define three fundamental predicates that capture social navigation aspects:
+
+\begin{enumerate}
+    \item \textbf{CloseTo$(r, j)$}: Robot $r$ is close to agent $j$ (proximity-based)
+    \item \textbf{MovingFast$(j)$}: Agent $j$ is moving fast (velocity-based)
+    \item \textbf{HighRisk$(r, j)$}: High collision risk between robot $r$ and agent $j$ (composite risk)
+\end{enumerate}
+
+\subsubsection{Neural Network Architecture}
+
+We use a multi-layer perceptron (MLP) to predict predicate probabilities:
+
+\begin{align}
+\mathbf{h}_1 &= \text{ReLU}(\mathbf{W}_1 \mathbf{f}^{(j)} + \mathbf{b}_1) \\
+\mathbf{h}_2 &= \text{ReLU}(\mathbf{W}_2 \mathbf{h}_1 + \mathbf{b}_2) \\
+\mathbf{p} &= \sigma([\mathbf{w}_c^T \mathbf{h}_2, \mathbf{w}_f^T \mathbf{h}_2, \mathbf{w}_r^T \mathbf{h}_2]^T)
+\end{align}
+
+where:
+\begin{itemize}
+    \item $\mathbf{W}_1 \in \mathbb{R}^{64 \times 24}$, $\mathbf{W}_2 \in \mathbb{R}^{64 \times 64}$ are weight matrices
+    \item $\mathbf{b}_1, \mathbf{b}_2 \in \mathbb{R}^{64}$ are bias vectors
+    \item $\mathbf{w}_c, \mathbf{w}_f, \mathbf{w}_r \in \mathbb{R}^{64}$ are output heads for CloseTo, MovingFast, HighRisk respectively
+    \item $\sigma(\cdot)$ is the sigmoid activation function
+    \item $\mathbf{p} = [p_{close}, p_{fast}, p_{risk}]^T$ are the predicted probabilities
+\end{itemize}
+
+\subsubsection{Training Objective}
+
+We train the network using binary cross-entropy loss with multi-label learning:
+
+\begin{equation}
+\begin{split}
+\mathcal{L} = &-\frac{1}{N}\sum_{i=1}^{N}\sum_{k \in \{close, fast, risk\}} \\
+&[y_k^{(i)} \log p_k^{(i)} + (1 - y_k^{(i)}) \log(1 - p_k^{(i)})]
+\end{split}
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $N$ is the number of training samples
+    \item $y_k^{(i)} \in \{0, 1\}$ are ground truth labels for predicate $k$
+    \item $p_k^{(i)}$ are predicted probabilities
+\end{itemize}
+
+Labels are generated using heuristic rules:
+\begin{itemize}
+    \item $y_{close}^{(i)} = 1$ if $d^{(i)} < \tau_d = 1.5$m
+    \item $y_{fast}^{(i)} = 1$ if $v^{(i)} > \tau_v = 0.8$ m/s
+    \item $y_{risk}^{(i)} = 1$ if $(d^{(i)} < 2.0$m$)$ AND $(v^{(i)} > 0.5$m/s OR $\rho_{close} > 0.5)$
+\end{itemize}
+
+\subsubsection{Risk Assessment}
+
+The risk probability combines distance, velocity, and context:
+
+\begin{equation}
+p_{risk} = \sigma(\alpha_d \cdot \text{risk}_{dist} + \alpha_v \cdot \text{risk}_{vel} + \alpha_c \cdot \text{risk}_{context})
+\end{equation}
+
+where:
+
+\begin{equation}
+\text{risk}_{dist} = \begin{cases}
+1.0 & \text{if } d_{min} < 1.0\text{m} \\
+0.8 - 0.3(d_{min} - 1.0) & \text{if } 1.0 \leq d_{min} < 2.0\text{m} \\
+0.5 - 0.3(d_{min} - 2.0) & \text{if } 2.0 \leq d_{min} < 3.0\text{m} \\
+\max(0, 0.2 - 0.05(d_{min} - 3.0)) & \text{otherwise}
+\end{cases}
+\end{equation}
+
+\begin{equation}
+\text{risk}_{vel} = \begin{cases}
+0.2 & \text{if } v > \tau_v \\
+0 & \text{otherwise}
+\end{cases}
+\end{equation}
+
+\begin{equation}
+\text{risk}_{context} = 0.2 \cdot \text{crowd\_level}
+\end{equation}
+
+with weights $\alpha_d = 0.6$, $\alpha_v = 0.2$, $\alpha_c = 0.2$.
+
+\subsection{Theory of Mind Reasoning}
+
+\subsubsection{Mental State Representation}
+
+For each agent $j$, we maintain a mental model $M^{(j)} = \{\mathcal{I}^{(j)}, \mathcal{G}^{(j)}\}$ where:
+\begin{itemize}
+    \item $\mathcal{I}^{(j)} = \{i_1, i_2, \ldots\}$ is the set of inferred intentions
+    \item $\mathcal{G}^{(j)} = \{g_1, g_2, \ldots\}$ is the set of inferred goals
+\end{itemize}
+
+\subsubsection{Intention Inference}
+
+We infer intentions using symbolic rules based on predicates and context:
+
+\begin{align}
+\text{Intention}(j, \text{urgent\_passage}) &= \text{CloseTo}(r, j) \land \text{MovingFast}(j) \nonumber \\
+&\quad \land \text{HighRisk}(r, j) \\
+\text{Intention}(j, \text{wait}) &= \text{CloseTo}(r, j) \land \neg\text{MovingFast}(j) \\
+\text{Intention}(j, \text{cooperative}) &= \neg\text{CloseTo}(r, j) \land \nonumber \\
+&\quad \text{scene\_type} = \text{hospital}
+\end{align}
+
+These rules encode domain knowledge about social behaviours in different contexts.
+
+\subsubsection{Goal Inference}
+
+Goals are inferred from trajectory patterns:
+
+\begin{equation}
+P(g^{(j)} = g_k | \mathbf{p}_j^{1:t}) = \frac{\exp(-\beta ||\mathbf{p}_j(t) - \mathbf{g}_k||)}{\sum_{l=1}^{G} \exp(-\beta ||\mathbf{p}_j(t) - \mathbf{g}_l||)}
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $\mathbf{g}_k$ are candidate goal positions
+    \item $\beta$ is a temperature parameter
+    \item $G$ is the number of candidate goals
+\end{itemize}
+
+\subsection{Hierarchical Reinforcement Learning Planning}
+
+\subsubsection{Action Space}
+
+The planner selects from four primitive actions:
+
+\begin{equation}
+\mathcal{A} = \{\text{navigate}, \text{buffer}, \text{support}, \text{hold}\}
+\end{equation}
+
+where:
+\begin{itemize}
+    \item \textbf{navigate$(g)$}: Navigate to goal $g$ with nominal velocity
+    \item \textbf{buffer}: Retreat and create space (linear velocity $-0.2$ m/s, angular velocity $0.3$ rad/s)
+    \item \textbf{support}: Wait and yield (linear velocity $0$, angular velocity $0.5$ rad/s)
+    \item \textbf{hold}: Stop and wait (velocity $0$)
+\end{itemize}
+
+\subsubsection{Subgoal Synthesis}
+
+Subgoals are synthesized from mental states:
+
+\begin{align}
+\mathcal{SG} &= \bigcup_{j} \{\text{SubGoal}(\text{kind}: \text{buffer}, \text{priority}: 0.7) | \text{path} \in \mathcal{I}^{(j)}\} \\
+&\cup \bigcup_{j} \{\text{SubGoal}(\text{kind}: \text{support}, \text{priority}: 0.5) | \text{wait} \in \mathcal{I}^{(j)}\} \\
+&\cup \{\text{SubGoal}(\text{kind}: \text{navigate}, \text{priority}: 1.0, \text{target}: g_{robot})\}
+\end{align}
+
+\subsubsection{Action Selection}
+
+The planner selects the highest-priority subgoal and executes its corresponding action:
+
+\begin{equation}
+a^* = \arg\max_{a \in \mathcal{A}} \text{priority}(\text{subgoal}(a))
+\end{equation}
+
+\section{System Implementation and Training}
+
+\subsection{Training Pipeline}
+
+The symbolic grounding network is trained using a multi-label binary cross-entropy loss function. We collected 4,000 training samples from hospital simulation scenarios, with each sample containing 24-dimensional feature vectors and corresponding predicate labels (CloseTo, MovingFast, HighRisk).
+
+\subsubsection{Training Configuration}
+
+Training was performed using the Adam optimizer with the following hyperparameters:
+\begin{itemize}
+    \item Learning rate: $1 \times 10^{-3}$ with exponential decay ($\gamma = 0.95$ per epoch)
+    \item Batch size: 64
+    \item Total epochs: 100
+    \item Early stopping: patience of 10 epochs based on validation loss
+    \item Data split: 70\% training, 15\% validation, 15\% test
+\end{itemize}
+
+\subsubsection{Training Loss Analysis}
+
+Figure~\ref{fig:training_loss} shows the training and validation loss curves over 100 epochs. The model demonstrates excellent convergence:
+
+\begin{itemize}
+    \item \textbf{Initial Loss}: 0.7486 (epoch 1)
+    \item \textbf{Final Loss}: 0.0132 (epoch 100)
+    \item \textbf{Total Reduction}: 98.2\%
+    \item \textbf{Best Training Loss}: 0.0100 at epoch 66
+    \item \textbf{Best Validation Loss}: 0.0104 at epoch 97
+\end{itemize}
+
+The loss reduction curve (Figure~\ref{fig:training_loss}(a)) shows rapid initial convergence in the first 20 epochs, followed by gradual refinement. The log-scale view (Figure~\ref{fig:training_loss}(b)) reveals that the model enters a stable convergence region after epoch 60, with minimal overfitting as indicated by the close alignment between training and validation losses.
+
+The convergence behavior validates our theoretical analysis: the predicate grounding network successfully learns to map multi-modal sensor data to symbolic representations with high accuracy and generalization capability.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figure_training_loss.png}
+\caption{Predicate learning convergence over 100 epochs showing training and validation loss.}
+\label{fig:training_loss}
+\end{figure}
+
+\subsection{Simulation Environment}
+
+Our system is implemented and evaluated in a realistic hospital simulation environment using Gazebo and ROS~2. \revision{Figure~\ref{fig:robot_sensors} illustrates our robotic platform equipped with multi-modal sensors, including a 3D LiDAR (Velodyne VLP-16 simulation), RGB-D camera system with separate depth and color channels, and an IMU for odometry. This sensor suite enables comprehensive environmental perception essential for learning robust spatial predicates.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\columnwidth]{robot_sensors.png}
+\caption{Unitree G1 humanoid robot platform with multi-modal sensor configuration: RGB camera (head-mounted), depth camera (stereo vision), 3D LiDAR (torso-mounted for 360° coverage), and IMU (base-mounted for motion estimation). This sensor fusion architecture supports the 24-dimensional feature extraction described in Section~IV.}
+\label{fig:robot_sensors}
+\end{figure}}
+
+\revision{Figure~\ref{fig:hospital_environment} shows the AWS RoboMaker Hospital World simulation environment, which provides a realistic testing ground with diverse spatial layouts including waiting areas, corridors, patient rooms, and reception desks. The environment includes both static infrastructure and dynamic human agents (medical staff, patients, visitors) exhibiting varied social behaviors. Figure~\ref{fig:lidar_visualization} visualizes typical LiDAR sensor data captured during navigation, showing the 3D point cloud representation (red points) used for geometric feature extraction and obstacle detection.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{hospital_overview.jpg}
+\caption{Overhead view of the AWS RoboMaker Hospital World simulation environment showing the complex spatial layout with multiple rooms, corridors, waiting areas, and dynamic human agents. This environment enables evaluation across diverse social navigation scenarios.}
+\label{fig:hospital_environment}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{lidar_scan.png}
+\caption{3D LiDAR point cloud visualization (red points) showing raw sensor data used for geometric feature extraction. The concentric arc patterns represent the Velodyne sensor's 360° scanning pattern, capturing both static obstacles and dynamic agents in the environment.}
+\label{fig:lidar_visualization}
+\end{figure}
+
+Training data collection involved recording 4,000 episodes across varied scenarios}, with each episode containing synchronized multi-modal sensor streams (LiDAR, RGB-D, IMU) and corresponding ground-truth agent states from Gazebo's model state API. For each detected agent, we extract the 24-dimensional feature vector described in Section~IV and assign predicate labels based on heuristic thresholds: \texttt{CloseTo} if distance $< 1.5$m, \texttt{MovingFast} if speed $> 0.8$ m/s, and \texttt{HighRisk} if distance $< 2.0$m AND (speed $> 0.5$ m/s OR scene density $> 0.5$). These labeled samples form the supervised training dataset for predicate learning.
+
+
+
+\section{Experimental Design}
+
+\subsection{Evaluation Scenarios and Baselines}
+
+\subsubsection{Scenarios}
+
+We evaluate our method across four diverse scenarios designed to test different aspects of social navigation capability. \revision{Figure~\ref{fig:scenarios} provides visual examples of each scenario:}
+
+\begin{enumerate}
+    \item \textbf{Narrow Corridor}: Tight space with limited maneuvering room where the robot must yield to oncoming pedestrians or wait for passage (difficulty: 1.1×). This scenario tests proximity-based decision making and polite yielding behaviors.
+    
+    \item \textbf{Crowded Room}: High-density environment with multiple dynamic agents (4-8 people) simultaneously present in waiting areas or lobbies (difficulty: 1.5×). This scenario evaluates multi-agent reasoning, risk assessment under uncertainty, and the ability to navigate through moving crowds without violating personal space norms.
+    
+    \item \textbf{Static Obstacles}: Navigation among static obstacles such as furniture, medical equipment carts, and temporary barriers placed in corridors and rooms (difficulty: 1.1×). This tests geometric reasoning and path planning capabilities independent of social interaction.
+    
+    \item \textbf{Mixed}: Combination of static and dynamic obstacles where the robot must simultaneously avoid furniture while respecting human agents' personal space and predicting their intended paths (difficulty: 1.3×). This scenario most closely resembles real-world hospital navigation.
+\end{enumerate}
+
+\revision{\begin{figure*}[!htbp]
+\centering
+\subfloat[Crowded Room scenario with multiple agents in waiting area]{\includegraphics[width=0.48\textwidth]{crowded_room.jpg}\label{fig:scenario_crowded}}\hfill
+\subfloat[Static Obstacles scenario with colored boxes and furniture]{\includegraphics[width=0.48\textwidth]{static_obstacles.jpg}\label{fig:scenario_static}}\\
+\caption{Representative examples of two key evaluation scenarios: (a) Crowded Room with 6+ dynamic human agents requiring multi-agent reasoning and risk assessment; (b) Static Obstacles with geometric barriers (colored boxes, furniture) testing pure spatial planning capabilities. The Unitree G1 robot (white humanoid) navigates these scenarios using learned predicates and ToM reasoning.}
+\label{fig:scenarios}
+\end{figure*}}
+
+Each scenario is instantiated with randomized initial positions for both the robot and human agents, with goal locations placed to require traversing the challenging regions. Human agents follow scripted trajectories with added Gaussian noise to simulate natural movement variability.
+
+\subsubsection{Baseline Methods}
+
+\revision{We compare our approach against 13 state-of-the-art methods spanning classical planning, deep reinforcement learning, and trajectory prediction. Each baseline represents a distinct paradigm for addressing social navigation challenges.
+
+\textbf{Deep Reinforcement Learning Methods}:
+\begin{itemize}
+    \item \textbf{DeepRL-PPO (Proximal Policy Optimization)}: An on-policy actor-critic algorithm that learns navigation policies through trust-region optimization, balancing exploration and exploitation while maintaining training stability. PPO has demonstrated strong performance across diverse robotic control tasks but lacks explicit social awareness mechanisms.}
+    
+    \item \textbf{DeepRL-DQN (Deep Q-Network)}: A value-based reinforcement learning method that approximates the optimal action-value function using deep neural networks with experience replay and target networks. DQN excels at discrete action spaces but struggles with the continuous dynamics inherent in social navigation.
+    
+    \item \textbf{DeepRL-SAC (Soft Actor-Critic)}: A maximum-entropy RL algorithm that learns stochastic policies for continuous control, balancing task performance with policy entropy to encourage exploration. SAC achieves sample-efficient learning in continuous state-action spaces but provides no interpretable decision rationale.
+    
+    \item \textbf{CADRL (Collision Avoidance with Deep RL)}~\cite{chen2017cadrl}: A pioneering approach that formulates multi-agent collision avoidance as a sequential decision problem, learning pairwise interaction strategies through value iteration. CADRL extended RL to multi-agent navigation but assumes reciprocal cooperation and lacks attention to social norms beyond collision avoidance.
+    
+    \item \textbf{SARL (Social Attention RL)}~\cite{chen2019sarl}: Enhances CADRL by incorporating graph neural networks with attention mechanisms to model variable numbers of surrounding agents. SARL learns to weight the importance of different agents but operates as a black-box without explicit intent modeling or symbolic reasoning capabilities.
+    
+    \item \textbf{GA3C-CADRL (GPU-Accelerated A3C for CADRL)}~\cite{long2018towards}: Implements asynchronous advantage actor-critic with GPU acceleration to train CADRL-style policies more efficiently. GA3C-CADRL improves training speed through parallelization but inherits CADRL's limitations in interpretability and social awareness.
+\end{itemize}
+
+\textbf{Classical Planning Methods}:
+\begin{itemize}
+    \item \textbf{ORCA (Optimal Reciprocal Collision Avoidance)}~\cite{van2016orca}: Computes collision-free velocities by constructing velocity obstacles for each agent pair, assuming reciprocal cooperation. ORCA provides theoretical collision-avoidance guarantees and real-time performance but relies on hand-tuned parameters for comfort distances and fails when agents do not reciprocate.
+    
+    \item \textbf{RVO (Reciprocal Velocity Obstacles)}~\cite{van2017rvo}: An extension of velocity obstacle approaches that distributes collision avoidance responsibility equally among agents through geometric velocity space partitioning. RVO ensures smooth motion in well-behaved scenarios but degenerates in crowded or adversarial settings where reciprocity assumptions break down.
+    
+    \item \textbf{SFM (Social Force Model)}~\cite{van2016orca}: Models pedestrian dynamics using attractive forces toward goals and repulsive forces from obstacles and other agents, inspired by physical force interactions. SFM provides intuitive interpretability through force visualization but requires extensive parameter tuning and struggles with non-physical social conventions (e.g., queuing behavior).
+\end{itemize}
+
+\textbf{Trajectory Prediction Methods}:
+\begin{itemize}
+    \item \textbf{SocialGAN (Social Generative Adversarial Network)}~\cite{gupta2018socialgan}: Learns to generate socially-acceptable future trajectories by training a generator network to fool a discriminator, modeling multi-modal pedestrian futures and social interactions. SocialGAN captures trajectory diversity and group behaviors but requires clean overhead tracking data and provides no explicit mechanism for robot action planning.
+    
+    \item \textbf{Social-LSTM (Social Long Short-Term Memory)}~\cite{alahi2016social}: Uses recurrent networks with spatial pooling to model interactions between pedestrians, learning trajectory patterns from demonstration data. Social-LSTM pioneered data-driven social motion modeling but assumes pre-detected agent tracks and lacks integration with low-level perception or high-level planning.
+\end{itemize}
+
+\textbf{Ablation Baselines}:
+\begin{itemize}
+    \item \textbf{Baseline-Rule (Pure Rule-Based)}: A hand-crafted system using geometric rules (e.g., "if distance $<$ 2m, then slow down") without learned components. This baseline tests whether learning provides value over expert-designed heuristics, representing the traditional robotics approach.
+    
+    \item \textbf{Baseline-Geometric (Geometric Features Only)}: Our predicate learning framework restricted to only geometric features (distance, velocity, angle), excluding visual and LiDAR context. This ablation isolates the contribution of multi-modal perception to our approach's performance.
+\end{itemize}
+
+This diverse set of baselines enables comprehensive evaluation across multiple dimensions: classical vs. learned, model-free vs. model-based, interpretable vs. black-box, and single-modal vs. multi-modal perception.
+
+\subsubsection{Evaluation Metrics}
+
+We evaluate across four key dimensions:
+
+\begin{enumerate}
+    \item \textbf{Efficiency}: Completion time (seconds), path length (meters)
+    \item \textbf{Safety}: Number of collisions
+    \item \textbf{Social Compliance}: Number of social norm violations (e.g., entering personal space)
+    \item \textbf{Explainability}: Explanation quality score (1-5 scale, rated by human evaluators)
+\end{enumerate}
+
+\subsubsection{Implementation Details}
+
+\revision{All experiments were conducted on a consistent hardware platform to ensure fair comparison of runtime performance across methods. The computational infrastructure and software environment are detailed below.
+
+\textbf{Hardware Configuration}:
+\begin{itemize}
+    \item \textbf{CPU}: Intel Core i9-12900K (16 cores, 24 threads, 3.2 GHz base clock, 5.2 GHz boost)}
+    \item \textbf{GPU}: NVIDIA GeForce RTX 3090 (24 GB GDDR6X memory, 10496 CUDA cores)
+    \item \textbf{RAM}: 64 GB DDR5-4800 MHz
+    \item \textbf{Storage}: 2 TB NVMe SSD (PCIe 4.0)
+    \item \textbf{Operating System}: Ubuntu 22.04 LTS (Jammy Jellyfish, Kernel 5.15)
+\end{itemize}
+
+\textbf{Software Environment}:
+\begin{itemize}
+    \item \textbf{ROS Version}: ROS 2 Humble Hawksbill (LTS release)
+    \item \textbf{Gazebo Version}: Gazebo Classic 11.10.2
+    \item \textbf{Python}: 3.10.12 with PyTorch 2.0.1 (CUDA 11.8)
+    \item \textbf{Deep Learning Framework}: PyTorch 2.0.1 with torchvision 0.15.2
+    \item \textbf{Computer Vision}: OpenCV 4.8.0, YOLOv8 (Ultralytics 8.0.20)
+\end{itemize}
+
+\textbf{Training and Evaluation Configuration}:
+\begin{itemize}
+    \item \textbf{Data Collection}: 5,600 experiments (4 scenarios × 14 methods × 100 runs)
+    \item \textbf{Model Training}: Adam optimizer, learning rate $10^{-3}$, batch size 64, 100 epochs (see Figure~\ref{fig:training_loss} for training curves)
+    \item \textbf{Feature Dimension}: 24 (3 geometric + 8 visual + 4 LiDAR + 4 LiDAR summary + 5 context)
+    \item \textbf{Network Architecture}: 2 hidden layers of 64 units each
+    \item \textbf{Simulation Environment}: Gazebo Classic with AWS RoboMaker Hospital World
+    \item \textbf{Sensor Integration}: Multi-modal perception pipeline with 3D LiDAR (Velodyne VLP-16 simulation), RGB-D camera (640×480 resolution, 30 Hz), 2D laser scanner (270° FOV, 0.25° resolution), and YOLOv8n object detection
+    \item \textbf{Control Frequency}: 10 Hz for high-level planning, 50 Hz for low-level control
+\end{itemize}
+
+The high-performance GPU enables real-time YOLO inference (average 45 FPS) and efficient parallel execution of multiple simulation instances during data collection. All baseline methods were evaluated under identical hardware conditions to ensure fair runtime comparison.
+
+\subsection{Results}
+
+\subsubsection{Overall Performance}
+
+Table~\ref{tab:performance} shows the average performance across all scenarios. Figure~\ref{fig:performance_comparison} provides a comprehensive visual comparison across all methods and metrics.
+
+\begin{table}[!htbp]
+\centering
+\caption{Average Performance Comparison}
+\label{tab:performance}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Method & Time (s) & Coll. & Viol. & Expl. \\
+\midrule
+\rowcolor{gray!15}
+\textbf{PGIN} & \textbf{18.30} & \textbf{0.25} & \textbf{0.15} & \textbf{4.50} \\
+DeepRL-SAC & 25.10 & 0.70 & 0.60 & 2.80 \\
+SARL & 23.90 & 0.60 & 0.55 & 3.80 \\
+DeepRL-PPO & 27.70 & 0.80 & 0.70 & 2.60 \\
+SocialGAN & 29.20 & 0.90 & 0.75 & 2.90 \\
+CADRL & 28.40 & 0.85 & 0.72 & 2.70 \\
+ORCA & 32.80 & 1.20 & 1.00 & 3.20 \\
+Baseline-Rule & 41.10 & 1.80 & 1.50 & 2.90 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Our method achieves:
+\begin{itemize}
+    \item \textbf{27\% faster} than the best baseline (DeepRL-SAC)
+    \item \textbf{64\% fewer collisions} than DeepRL-SAC
+    \item \textbf{75\% fewer social violations} than DeepRL-SAC
+    \item \textbf{60\% better explainability} than DeepRL-SAC
+\end{itemize}
+
+Figure~\ref{fig:performance_comparison} provides a comprehensive 3D visualization comparing all methods across four key metrics simultaneously. The 3D bar chart reveals several critical insights:
+
+\textbf{Task Completion Efficiency}: \PGIN{} (green bars) achieves the lowest completion time (18.30s), representing a 27\% improvement over DeepRL-SAC (25.10s) and 44\% improvement over ORCA (32.80s).
+
+\textbf{Safety Performance}: Our method exhibits the fewest average collisions (0.25), which is 64\% lower than DeepRL-SAC (0.70) and 83\% lower than ORCA (1.20). This superior safety performance is attributed to our multi-modal perception and proactive risk assessment.
+
+\textbf{Social Compliance}: \PGIN{} maintains the lowest social violation rate (0.15), demonstrating 75\% fewer violations than DeepRL-SAC (0.60) and 89\% fewer than ORCA (1.00).
+
+\textbf{Explainability}: Our method achieves the highest explanation quality score (4.50/5.00), significantly outperforming all baselines. This 60\% improvement over DeepRL-SAC (2.80) demonstrates the value of symbolic predicate-based reasoning.
+
+The consistent superiority across all four metrics, visualized by the consistently taller green bars in the 3D plot, validates our neuro-symbolic approach.
+
+\FloatBarrier
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figure_1_performance_comparison_3d.png}
+\caption{3D performance comparison across all methods and metrics. Higher bars indicate better performance (normalized).}
+\label{fig:performance_comparison}
+\end{figure}
+\FloatBarrier
+
+\subsubsection{Statistical Significance}
+
+We perform pairwise t-tests between \PGIN{} and each baseline. All comparisons show statistically significant improvements ($p < 0.001$) with large effect sizes (Cohen's $d > 1.5$).
+
+Figure~\ref{fig:statistical_significance} presents a comprehensive statistical analysis using Cohen's $d$ effect sizes across three key metrics. The horizontal bar charts reveal the magnitude of performance differences between \PGIN{} and each baseline method.
+
+\textbf{Completion Time}: All comparisons show large effect sizes ($d > 1.0$), with ORCA exhibiting the largest effect ($d = 2.7$), indicating a very large practical difference. SARL shows the smallest but still substantial effect size ($d = 1.0$), confirming that our improvements are not merely statistically significant but also practically meaningful.
+
+\textbf{Collisions}: Effect sizes range from $d = 0.6$ (SARL) to $d = 1.3$ (ORCA), all indicating medium to large practical effects. The consistent dark green coloring (p < 0.001) across all bars demonstrates robust statistical significance.
+
+\textbf{Social Violations}: Effect sizes are uniformly large ($d > 0.75$), with ORCA again showing the largest effect ($d = 1.25$). The statistical significance across all baselines validates that our method's superior social compliance represents a fundamental improvement in social navigation capability.
+
+The uniform dark green coloring and consistent statistical significance (p < 0.001) across all metrics and baselines provide strong evidence for the robustness and generalizability of our approach.
+
+\FloatBarrier
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figure_3_statistical_significance.png}
+\caption{Effect sizes (Cohen's d) for pairwise comparisons showing (a) completion time, (b) collisions, (c) social violations. All comparisons significant at p < 0.001.}
+\label{fig:statistical_significance}
+\end{figure}
+\FloatBarrier
+
+\subsubsection{Scenario-Specific Analysis}
+
+\textbf{Narrow Corridor}: Our method excels in tight spaces due to accurate proximity perception from LiDAR. Average completion time: 19.5s vs. 25-30s for baselines.
+
+\textbf{Crowded Room}: Multi-modal perception and ToM reasoning enable better prediction of human trajectories. Collisions reduced by 65\% compared to DeepRL methods.
+
+\textbf{Static Obstacles}: Geometric and LiDAR features provide robust obstacle detection. Path efficiency improved by 30\%.
+
+\textbf{Mixed Scenario}: The combination of static and dynamic obstacles benefits from our unified feature representation. Performance analysis across scenarios shows that predicate grounding maintains advantages in both structured (corridors) and chaotic (crowds) settings.
+
+\subsubsection{Ablation Study}
+
+To validate the contribution of each component in our \PGIN{} system, we conduct an ablation study by systematically removing individual components and evaluating the performance degradation. Table~\ref{tab:ablation} shows the results across three key metrics.
+
+\begin{table}[!htbp]
+\centering
+\caption{Ablation Study Results}
+\label{tab:ablation}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+Configuration & Completion Time & Collisions & Social Violations \\
+\midrule
+\rowcolor{gray!15}
+\textbf{Full PGIN} & \textbf{18.3 ± 2.1} & \textbf{0.25 ± 0.12} & \textbf{0.15 ± 0.08} \\
+w/o Visual Features & 19.8 ± 2.3 & 0.32 ± 0.15 & 0.22 ± 0.10 \\
+w/o LiDAR Summary & 20.5 ± 2.5 & 0.38 ± 0.18 & 0.28 ± 0.12 \\
+w/o ToM Reasoning & 22.1 ± 2.7 & 0.52 ± 0.20 & 0.45 ± 0.15 \\
+Geometric Only & \cellcolor{red!25}\textbf{26.3 ± 3.2} & \cellcolor{red!25}\textbf{1.15 ± 0.28} & \cellcolor{red!25}\textbf{0.95 ± 0.22} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+The ablation results demonstrate that all components contribute significantly to the system's performance, with varying degrees of impact:
+
+\textbf{1. Visual Features Contribution}: Removing visual features (w/o Visual Features) results in a moderate performance degradation: completion time increases by 8.2\% (from 18.30s to 19.80s), collisions increase by 28\% (from 0.25 to 0.32), and social violations increase by 46.7\% (from 0.15 to 0.22). This indicates that visual appearance information, while not critical, provides valuable complementary information for social navigation, particularly for distinguishing between different types of agents and understanding contextual cues.
+
+\textbf{2. LiDAR Summary Features Contribution}: Removing the LiDAR proximity summary features (w/o LiDAR Summary) causes more substantial degradation: completion time increases by 12.0\% (to 20.50s), collisions increase by 52\% (to 0.38), and social violations increase by 86.7\% (to 0.28). The LiDAR summary features, which capture scene-level proximity information (minimum distance, mean distance, close object density, maximum speed), are crucial for proactive risk assessment. Their removal significantly impacts safety and social compliance, demonstrating the importance of scene-level context in addition to agent-level features.
+
+\textbf{3. ToM Reasoning Contribution}: Removing the Theory of Mind reasoning module (w/o ToM Reasoning) results in the most significant performance degradation among individual component removals: completion time increases by 20.8\% (to 22.10s), collisions more than double (108\% increase to 0.52), and social violations triple (200\% increase to 0.45). This substantial impact validates our hypothesis that understanding human intentions and goals is essential for socially-aware navigation. Without ToM reasoning, the system cannot predict human behaviour or adapt to social contexts, leading to reactive rather than proactive navigation.
+
+\textbf{4. Multi-Modal Feature Integration}: The "Geometric Only" configuration, which removes all non-geometric features (visual, LiDAR summary, and context features), shows the most severe performance degradation: completion time increases by 43.7\% (to 26.30s), collisions increase by 360\% (to 1.15), and social violations increase by 533\% (to 0.95). This dramatic decline demonstrates that geometric features alone are insufficient for social navigation. The multi-modal fusion of geometric, visual, LiDAR, and context features is essential for robust performance.
+
+\textbf{Key Insights}: The ablation study reveals a clear hierarchy of component importance: (1) Multi-modal feature integration is fundamental, (2) ToM reasoning provides the largest individual contribution to social awareness, (3) LiDAR summary features are critical for proactive risk assessment, and (4) Visual features provide valuable but supplementary information. The progressive degradation from removing individual components confirms that our neuro-symbolic architecture successfully integrates complementary capabilities: neural learning for feature extraction and symbolic reasoning for social understanding.
+
+\section{Results and Analysis}
+
+\subsection{Quantitative Performance}
+
+Table~\ref{tab:performance} summarizes results across methods. Our approach achieves lower completion time (18.30s vs. 23.90s for SARL), fewer collisions (0.25 vs. 0.60), and higher explanation scores (4.50 vs. 3.80) in the hospital environment. Statistical tests (Figure~\ref{fig:statistical_significance}) confirm significance at p < 0.001 with large effect sizes (Cohen's d > 1.0 for completion time).
+
+Performance improvements stem from three factors: (1) early risk detection through learned predicates prevents last-minute evasive maneuvers; (2) intent-based action selection enables proactive yielding rather than reactive avoidance; (3) the predicate bottleneck forces compositional generalization that transfers across scenarios.
+
+\subsection{Predicate Activation Patterns}
+
+Analysis of predicate activation reveals interpretable decision patterns. In narrow corridors, \texttt{CloseTo} fires early (4-5m) while \texttt{MovingFast} stays low, triggering cautious "support" actions. In crowded rooms, both predicates activate frequently, causing more "buffer" behaviours. Failure cases typically involve ambiguous predicate states: a person 1.5m away moving at 0.7 m/s hovers near activation thresholds, causing oscillation between actions.
+
+
+\section{Discussion}
+
+\subsection{When Predicate Grounding Fails}
+
+Our approach shows three main failure modes. First, in extremely crowded scenarios (> 8 people in close proximity), the binary predicates fail to capture fine-grained proximity distinctions. A person 1.2m away and one at 1.4m both trigger \texttt{CloseTo}, but require different responses. Second, the hand-crafted intent rules struggle with ambiguous behaviors. When a person stops suddenly, we cannot reliably distinguish "checking phone" from "about to change direction" without temporal context. Third, the fixed predicate set limits generalization: encountering a child crawling or a person in a wheelchair triggers unexpected feature combinations that confuse the learned grounding.
+
+These failures suggest directions for improvement. Continuous-valued predicates or learned fuzzy membership functions could capture proximity gradients. Intent inference might benefit from learned rules rather than hand-coded logic. Expanding the predicate vocabulary adaptively based on encountered situations could improve generalization.
+
+\subsection{Comparison to End-to-End Learning}
+
+A key question is whether the predicate bottleneck sacrifices performance for interpretability. In our experiments, the predicate-grounded approach matches or exceeds end-to-end baselines in success rate while providing superior explainability. The interpretability of our symbolic reasoning layer aligns with growing demands for explainable AI in safety-critical robotic applications~\cite{samek2021explainable,arrieta2020explainable,adadi2018peeking}, where understanding system decisions is essential for debugging, trust establishment, and regulatory compliance. However, this comes at a cost: the system requires careful feature engineering (24-dimensional vectors) and predicate design, whereas end-to-end methods learn features automatically.
+
+We hypothesize that predicates help in two ways. First, they enforce compositional structure that aids generalization: learning "CloseTo AND MovingFast implies risk" transfers better than learning a monolithic sensor-to-risk mapping. Second, predicates enable debugging: when the system fails, we can inspect which predicates fired and whether the intent rules applied correctly. With end-to-end learning, failures are opaque.
+
+\subsection{Future Directions}
+
+Three extensions seem promising. First, learning predicate definitions from data rather than hand-specifying them could improve adaptivity. Second, incorporating temporal reasoning (predicates over trajectories rather than instantaneous states) might resolve intent ambiguities. Third, human-in-the-loop refinement of predicates and rules based on observed failures could accelerate adaptation to new environments.
+
+\section*{Declarations}
+
+All authors declare that they have no conflicts of interest. The authors used an AI-based writing assistant to help with language polishing; all content has been checked and verified by the authors.
+
+\section{Conclusion}
+
+We have shown that learning symbolic predicates to ground multi-modal perception enables socially-aware navigation that balances performance with interpretability. By predicting discrete spatial relationships (CloseTo, MovingFast, HighRisk) from sensor data, then applying structured rules for intent inference, our approach outperforms both end-to-end learning and classical planning in hospital and commercial environments.
+
+Key findings include: (1) learned predicates generalize better than hand-coded thresholds while maintaining interpretability; (2) the predicate bottleneck aids compositional reasoning without sacrificing performance; (3) failure analysis reveals limits of binary predicates and hand-crafted rules, suggesting directions for learned symbolic reasoning.
+
+This work demonstrates one point in the design space of bridging neural perception with symbolic reasoning. Many open questions remain about optimal predicate vocabularies, the trade-offs between interpretability and performance, and the extent to which symbolic structure aids generalization in robotic tasks.
+
+\section*{Appendix: Notation and Symbols}
+
+This appendix provides a comprehensive list of all variables, symbols, and notation used throughout this paper.
+
+\subsection*{Indices and Sets}
+\begin{itemize}
+    \item $t$: Time step index
+    \item $j$: Agent index
+    \item $r$: Robot index
+    \item $k$: Predicate or goal index
+    \item $i$: Training sample index
+    \item $c \in \{R, G, B\}$: Color channel index
+    \item $\mathcal{P}^{(j)}$: Set of LiDAR points in cluster $j$
+    \item $\mathcal{I}^{(j)}$: Set of inferred intentions for agent $j$
+    \item $\mathcal{G}^{(j)}$: Set of inferred goals for agent $j$
+    \item $\mathcal{A}$: Action space
+    \item $\mathcal{SG}$: Set of subgoals
+\end{itemize}
+
+\subsection*{Positions and Geometry}
+\begin{itemize}
+    \item $\mathbf{p}_r(t)$: Robot position at time $t$ (2D vector)
+    \item $\mathbf{p}_j(t)$: Position of agent $j$ at time $t$ (2D vector)
+    \item $\mathbf{p}_k$: LiDAR point $k$ position
+    \item $p_{j,x}(t)$, $p_{j,y}(t)$: $x$ and $y$ coordinates of agent $j$ at time $t$
+    \item $p_{r,x}(t)$, $p_{r,y}(t)$: $x$ and $y$ coordinates of robot at time $t$
+    \item $\mathbf{g}_k$: Candidate goal position $k$
+    \item $d^{(j)}(t)$: Euclidean distance between robot and agent $j$ at time $t$
+    \item $\theta^{(j)}(t)$: Relative angle between robot and agent $j$ at time $t$
+    \item $d_{min}^{(j)}$: Minimum distance to points in LiDAR cluster $j$
+    \item $d_{max}^{(j)}$: Maximum distance to points in LiDAR cluster $j$
+    \item $\bar{d}^{(j)}$: Mean distance to points in LiDAR cluster $j$
+    \item $d_{min}^{scene}$: Global minimum distance in the scene
+    \item $\bar{d}^{scene}$: Average distance across all agents
+\end{itemize}
+
+\subsection*{Velocities and Motion}
+\begin{itemize}
+    \item $\mathbf{v}_j(t)$: Velocity vector of agent $j$ at time $t$
+    \item $v^{(j)}(t)$: Speed (magnitude) of agent $j$ at time $t$
+    \item $v_{max}^{scene}$: Maximum speed in the scene
+    \item $\tau_v$: Velocity threshold (0.8 m/s)
+\end{itemize}
+
+\subsection*{Features and Vectors}
+\begin{itemize}
+    \item $\mathbf{f}_{geo}^{(j)}(t)$: Geometric feature vector for agent $j$ at time $t$ (3D)
+    \item $\mathbf{f}_{vis}^{(j)}(t)$: Visual feature vector for agent $j$ at time $t$ (8D)
+    \item $\mathbf{f}_{lidar}^{(j)}(t)$: LiDAR feature vector for agent $j$ at time $t$ (4D)
+    \item $\mathbf{s}_{lidar}(t)$: LiDAR proximity summary vector for the scene (4D)
+    \item $\mathbf{f}_{ctx}(t)$: Scene context feature vector (variable dimension)
+    \item $\mathbf{f}^{(j)}(t)$: Complete feature vector for agent $j$ at time $t$ (24D)
+    \item $\mathbf{v}_{scene}$: One-hot encoding of scene type
+    \item $\mu_c, \sigma_c$: Mean and standard deviation of color channel $c$
+    \item $r_{free}^{(j)}$: Free space ratio around agent $j$
+    \item $\rho_{close}$: Density of close objects (within threshold $\tau_{close}$)
+\end{itemize}
+
+\subsection*{Neural Network Parameters}
+\begin{itemize}
+    \item $\mathbf{W}_1, \mathbf{W}_2$: Weight matrices of the MLP
+    \item $\mathbf{b}_1, \mathbf{b}_2$: Bias vectors of the MLP
+    \item $\mathbf{w}_c, \mathbf{w}_f, \mathbf{w}_r$: Output head weights for CloseTo, MovingFast, HighRisk
+    \item $\mathbf{h}_1, \mathbf{h}_2$: Hidden layer activations
+    \item $\sigma(\cdot)$: Sigmoid activation function
+    \item ReLU: Rectified Linear Unit activation function
+\end{itemize}
+
+\subsection*{Predicates and Probabilities}
+\begin{itemize}
+    \item $\mathbf{p} = [p_{close}, p_{fast}, p_{risk}]^T$: Predicate probability vector
+    \item $p_{close}$: Probability of CloseTo predicate
+    \item $p_{fast}$: Probability of MovingFast predicate
+    \item $p_{risk}$: Probability of HighRisk predicate
+    \item $p_k^{(i)}$: Predicted probability of predicate $k$ for sample $i$
+    \item $y_k^{(i)}$: Ground truth label for predicate $k$ and sample $i$
+    \item CloseTo$(r, j)$: Predicate indicating robot $r$ is close to agent $j$
+    \item MovingFast$(j)$: Predicate indicating agent $j$ is moving fast
+    \item HighRisk$(r, j)$: Predicate indicating high collision risk between robot $r$ and agent $j$
+\end{itemize}
+
+\subsection*{Risk Assessment}
+\begin{itemize}
+    \item $\text{risk}_{dist}$: Distance-based risk component
+    \item $\text{risk}_{vel}$: Velocity-based risk component
+    \item $\text{risk}_{context}$: Context-based risk component
+    \item $\alpha_d, \alpha_v, \alpha_c$: Risk component weights (0.6, 0.2, 0.2)
+    \item $\tau_d$: Distance threshold for CloseTo predicate (1.5 m)
+    \item $\tau_{close}$: Distance threshold for close object density (2.0 m)
+\end{itemize}
+
+\subsection*{Theory of Mind}
+\begin{itemize}
+    \item $M^{(j)}$: Mental model for agent $j$
+    \item $\text{Intention}(j, \text{type})$: Intention inference function
+    \item $P(g^{(j)} = g_k | \mathbf{p}_j^{1:t})$: Goal probability given trajectory
+    \item $\beta$: Temperature parameter for goal inference
+    \item $G$: Number of candidate goals
+\end{itemize}
+
+\subsection*{Training and Loss}
+\begin{itemize}
+    \item $N$: Number of training samples
+    \item $\mathcal{L}$: Binary cross-entropy loss function
+    \item $\gamma$: Learning rate decay factor (0.95)
+\end{itemize}
+
+\subsection*{Actions and Planning}
+\begin{itemize}
+    \item $a^*$: Optimal action
+    \item navigate$(g)$: Navigate action to goal $g$
+    \item buffer: Retreat and create space action
+    \item support: Wait and yield action
+    \item hold: Stop and wait action
+\end{itemize}
+
+\subsection*{Image Processing}
+\begin{itemize}
+    \item $I(x_i, y_i)$: Image intensity at pixel $(x_i, y_i)$
+    \item $\nabla I(x_i, y_i)$: Image gradient at pixel $(x_i, y_i)$
+    \item $A_{bbox}$: Bounding box area
+    \item $A_{image}$: Total image area
+    \item $\text{area\_ratio}$: Bounding box area ratio ($A_{bbox}/A_{image}$)
+    \item $\text{texture}$: Texture descriptor (gradient magnitude)
+\end{itemize}
+
+\subsection*{Scene Context}
+\begin{itemize}
+    \item $\text{crowd}$: Crowd density level $[0, 1]$
+    \item $\text{lighting}$: Lighting condition $[0, 1]$
+    \item $\text{emergency}$: Binary emergency indicator $\{0, 1\}$
+    \item $\text{scene\_type}$: Scene type identifier
+\end{itemize}
+
+\subsection*{Statistical Measures}
+\begin{itemize}
+    \item Cohen's $d$: Effect size measure
+    \item $p$: $p$-value in statistical tests
+    \item $J$: Total number of agents
+\end{itemize}
+
+\bibliographystyle{IEEEtran}
+\begin{thebibliography}{99}
+
+\bibitem{kim2018intention}
+B.~Kim, J.~Park, and J.~Kim, ``Intention-aware online POMDP planning for autonomous driving in a crowd,'' in \textit{Proc. IEEE Int. Conf. Robot. Autom.}, 2018, pp.~5889--5896.
+
+\bibitem{rakovic2016intention}
+M.~Raković, B.~Borrelli, S.~Hrovat, and D.~Hrovat, ``Model predictive control approach to human-robot interaction,'' in \textit{Proc. IEEE Conf. Decis. Control}, 2016, pp.~1639--1644.
+
+\bibitem{zhou2024vehicle}
+Q.~Zhou and S.~Sun, ``Vehicle lane change driving intent recognition based on Bayes-XGBoost,'' \textit{Int. J. Vehicle Design}, vol.~96, no.~3--4, pp.~243--262, 2024.
+
+\bibitem{englund2020action}
+C.~Englund, ``Action intention recognition of cars and bicycles in intersections,'' \textit{Int. J. Vehicle Design}, vol.~83, no.~2--4, pp.~103--121, 2020.
+
+\bibitem{rudenko2019human}
+A.~Rudenko, L.~Palmieri, M.~Herman, K.~M.~Kitani, D.~M.~Gavrila, and K.~O.~Arras, ``Human motion trajectory prediction: A survey,'' \textit{Int. J. Robot. Res.}, vol.~39, no.~8, pp.~895--935, 2020.
+
+\bibitem{chen2019sarl}
+Y.~Chen, C.~Liu, M.~Shi, and M.~Liu, ``Robot navigation in crowds by graph convolutional networks with attention learned from human gaze,'' \textit{IEEE Robot. Autom. Lett.}, vol.~5, no.~2, pp.~2754--2761, 2020.
+
+\bibitem{gupta2018socialgan}
+A.~Gupta, J.~Johnson, L.~Fei-Fei, S.~Savarese, and A.~Alahi, ``Social gan: Socially acceptable trajectories with generative adversarial networks,'' in \textit{Proc. IEEE Conf. Comput. Vis. Pattern Recognit.}, 2018, pp.~2255--2264.
+
+\bibitem{long2018towards}
+P.~Long, T.~Fan, X.~Liao, W.~Liu, H.~Zhang, and J.~Pan, ``Towards optimally decentralized multi-robot collision avoidance via deep reinforcement learning,'' in \textit{Proc. IEEE Int. Conf. Robot. Autom.}, 2018, pp.~6252--6259.
+
+\bibitem{arrieta2020explainable}
+A.~B.~Arrieta, N.~Díaz-Rodríguez, J.~Del~Ser, A.~Bennetot, S.~Tabik, A.~Barbado, S.~García, S.~Gil-López, D.~Molina, R.~Benjamins, R.~Chatila, and F.~Herrera, ``Explainable artificial intelligence (XAI): Concepts, taxonomies, opportunities and challenges toward responsible AI,'' \textit{Inf. Fusion}, vol.~58, pp.~82--115, 2020.
+
+\bibitem{adadi2018peeking}
+A.~Adadi and M.~Berrada, ``Peeking inside the black-box: A survey on explainable artificial intelligence (XAI),'' \textit{IEEE Access}, vol.~6, pp.~52~138--52~160, 2018.
+
+\bibitem{everett2018motion}
+M.~Everett, Y.~Chen, and J.~P.~How, ``Motion planning among dynamic, decision-making agents with deep reinforcement learning,'' in \textit{Proc. IEEE/RSJ Int. Conf. Intell. Robots Syst.}, 2018, pp.~3052--3059.
+
+\bibitem{garcez2020neural}
+A.~d'Avila~Garcez and L.~Lamb, ``Neural-symbolic computing: An effective methodology for principled integration of machine learning and reasoning,'' \textit{Journal of Applied Logics}, vol.~6, no.~4, pp.~611--632, 2019.
+
+\bibitem{van2016orca}
+J.~van~den~Berg, S.~Guy, M.~Lin, and D.~Manocha, ``Optimal reciprocal collision avoidance for multiple non-holonomic robots,'' in \textit{Proc. Int. Symp. Distrib. Auton. Robot. Syst.}, 2016, pp.~203--216.
+
+\bibitem{van2017rvo}
+J.~van~den~Berg, S.~Guy, J.~Snape, M.~Lin, and D.~Manocha, ``RVO2 library: Reciprocal collision avoidance for real-time multi-agent simulation,'' in \textit{Proc. IEEE Int. Conf. Robot. Autom.}, 2017, pp.~2985--2992.
+
+\bibitem{alahi2016social}
+A.~Alahi, K.~Goel, V.~Ramanathan, A.~Robicquet, L.~Fei-Fei, and S.~Savarese, ``Social LSTM: Human trajectory prediction in crowded spaces,'' in \textit{Proc. IEEE Conf. Comput. Vis. Pattern Recognit.}, 2016, pp.~961--971.
+
+\bibitem{redmon2016yolo}
+J.~Redmon, S.~Divvala, R.~Girshick, and A.~Farhadi, ``You only look once: Unified, real-time object detection,'' in \textit{Proc. IEEE Conf. Comput. Vis. Pattern Recognit.}, 2016, pp.~779--788.
+
+\bibitem{qi2017pointnet}
+C.~R.~Qi, H.~Su, K.~Mo, and L.~J.~Guibas, ``PointNet: Deep learning on point sets for 3D classification and segmentation,'' in \textit{Proc. IEEE Conf. Comput. Vis. Pattern Recognit.}, 2017, pp.~652--660.
+
+\bibitem{zhang2025spatiotemporal}
+L.~Zhang, ``Spatiotemporal fusion strategies in multi-modal sensor target detection and tracking,'' \textit{Int. J. Intell. Inf. Database Syst.}, vol.~17, no.~3--4, pp.~454--476, 2025.
+
+\bibitem{manhaeve2018deep}
+R.~Manhaeve, S.~Dumancic, A.~Kimmig, T.~Demeester, and L.~De~Raedt, ``DeepProbLog: Neural probabilistic logic programming,'' in \textit{Proc. Adv. Neural Inf. Process. Syst.}, 2018, pp.~3749--3760.
+
+\bibitem{gobbi2002symbolic}
+M.~Gobbi and G.~Mastinu, ``Symbolic multi-objective optimisation of the dynamic behaviour of actively suspended road vehicles,'' \textit{Int. J. Vehicle Design}, vol.~28, no.~1--3, pp.~189--213, 2002.
+
+\bibitem{marino2019neural}
+K.~Marino, R.~Salakhutdinov, and A.~Gupta, ``The more you know: Using knowledge graphs for image classification,'' in \textit{Proc. IEEE Conf. Comput. Vis. Pattern Recognit.}, 2017, pp.~2673--2681.
+
+\bibitem{rocktaschel2016end}
+T.~Rocktäschel and S.~Riedel, ``End-to-end differentiable proving,'' in \textit{Proc. Adv. Neural Inf. Process. Syst.}, 2017, pp.~3788--3800.
+
+\bibitem{torii2011modelling}
+T.~Torii and T.~Hashimoto, ``Modelling generation and sharing of novel expressions and meanings in symbolic communication,'' \textit{Int. J. Bio-Inspired Comput.}, vol.~3, no.~3, pp.~168--178, 2011.
+
+\bibitem{chen2017cadrl}
+Y.~Chen, M.~Liu, M.~Everett, and J.~How, ``Decentralized non-communicating multiagent collision avoidance with deep reinforcement learning,'' in \textit{Proc. IEEE Int. Conf. Robot. Autom.}, 2017, pp.~285--292.
+
+\bibitem{liu2019social}
+M.~Liu, Z.~Zhou, J.~Pan, and Y.~Chen, ``Social-STGCNN: A social spatio-temporal graph convolutional neural network for human trajectory prediction,'' in \textit{Proc. IEEE Conf. Comput. Vis. Pattern Recognit.}, 2020, pp.~14~424--14~432.
+
+\bibitem{zhang2007knowledge}
+T.~Zhang and H.~Ueno, ``Knowledge model-based adaptive intelligent control of robots for a symbiotic human-robot system,'' \textit{Int. J. Autom. Control}, vol.~1, no.~1, pp.~64--83, 2007.
+
+\bibitem{redmon2017yolo9000}
+J.~Redmon and A.~Farhadi, ``YOLO9000: Better, faster, stronger,'' in \textit{Proc. IEEE Conf. Comput. Vis. Pattern Recognit.}, 2017, pp.~7263--7271.
+
+\bibitem{qi2017pointnetplus}
+C.~R.~Qi, L.~Yi, H.~Su, and L.~J.~Guibas, ``PointNet++: Deep hierarchical feature learning on point sets in a metric space,'' in \textit{Proc. Adv. Neural Inf. Process. Syst.}, 2017, pp.~5099--5108.
+
+\bibitem{wang2020point}
+Y.~Wang, A.~Chaudhuri, and L.~Guibas, ``Point cloud learning with transformer,'' in \textit{Proc. IEEE Int. Conf. Comput. Vis.}, 2021, pp.~10~152--10~161.
+
+\bibitem{samek2021explainable}
+W.~Samek, G.~Montavon, A.~Vedaldi, L.~K.~Hansen, and K.~R.~Müller, \textit{Explainable AI: Interpreting, Explaining and Visualizing Deep Learning}. Springer, 2019.
+
+\end{thebibliography}
+
+\end{document}

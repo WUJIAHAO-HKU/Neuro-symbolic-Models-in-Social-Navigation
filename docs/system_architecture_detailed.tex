@@ -1,0 +1,169 @@
+\documentclass[border=10pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{shapes,arrows,positioning,fit,backgrounds,decorations.pathreplacing,calc,matrix}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% 定义颜色
+\definecolor{sensorblue}{RGB}{100,149,237}
+\definecolor{featuregreen}{RGB}{144,238,144}
+\definecolor{symbolorange}{RGB}{255,165,0}
+\definecolor{reasoningpurple}{RGB}{186,85,211}
+\definecolor{planningred}{RGB}{220,20,60}
+\definecolor{trainingyellow}{RGB}{255,215,0}
+\definecolor{datagray}{RGB}{200,200,200}
+
+\begin{document}
+
+\begin{tikzpicture}[
+    % 节点样式
+    sensor/.style={rectangle, rounded corners=3pt, draw=black, fill=sensorblue!30, 
+                   text width=2cm, text centered, minimum height=0.8cm, font=\footnotesize},
+    feature/.style={rectangle, rounded corners=3pt, draw=black, fill=featuregreen!30,
+                    text width=2cm, text centered, minimum height=0.8cm, font=\footnotesize},
+    symbol/.style={rectangle, rounded corners=3pt, draw=black, fill=symbolorange!30,
+                   text width=2cm, text centered, minimum height=0.8cm, font=\footnotesize},
+    reasoning/.style={rectangle, rounded corners=3pt, draw=black, fill=reasoningpurple!30,
+                      text width=2cm, text centered, minimum height=0.8cm, font=\footnotesize},
+    planning/.style={rectangle, rounded corners=3pt, draw=black, fill=planningred!30,
+                     text width=2cm, text centered, minimum height=0.8cm, font=\footnotesize},
+    training/.style={rectangle, rounded corners=3pt, draw=black, fill=trainingyellow!30,
+                     text width=2.2cm, text centered, minimum height=0.8cm, font=\footnotesize},
+    data/.style={cylinder, shape border rotate=90, draw=black, fill=datagray!30,
+                 text width=1.5cm, text centered, minimum height=1cm, font=\footnotesize},
+    arrow/.style={->, >=stealth, thick},
+    dataflow/.style={arrow, color=blue!70},
+    trainingflow/.style={arrow, color=red!70, dashed},
+    feedback/.style={arrow, color=green!70, dashed}
+]
+
+% ========== 第一行：传感器输入 ==========
+\node[sensor] (lidar) at (0,0) {3D LiDAR};
+\node[sensor] (depth) at (2.5,0) {Depth\\Camera};
+\node[sensor] (rgb) at (5,0) {RGB\\Camera};
+\node[sensor] (imu) at (7.5,0) {IMU};
+
+% ========== 第二行：特征提取 ==========
+\node[feature] (geo) at (0,-2) {Geometric\\$d, v, \theta$};
+\node[feature] (visual) at (2.5,-2) {Visual\\$\mu, \sigma$, texture};
+\node[feature] (lidarfeat) at (5,-2) {LiDAR\\$d_{min}, \bar{d}$};
+\node[feature] (context) at (7.5,-2) {Context\\scene, crowd};
+
+% ========== 第三行：特征融合 ==========
+\node[feature] (fusion) at (3.75,-3.5) {Feature Fusion\\$\mathbf{f} \in \mathbb{R}^{24}$};
+
+% ========== 第四行：符号接地 ==========
+\node[symbol] (grounding) at (3.75,-5) {Symbolic Grounding\\MLP: $24 \to 64 \to 64 \to 3$};
+
+% ========== 第五行：谓词输出 ==========
+\node[symbol] (close) at (1.25,-6.5) {CloseTo$(r,j)$\\$p_{close}$};
+\node[symbol] (fast) at (3.75,-6.5) {MovingFast$(j)$\\$p_{fast}$};
+\node[symbol] (risk) at (6.25,-6.5) {HighRisk$(r,j)$\\$p_{risk}$};
+
+% ========== 第六行：ToM推理 ==========
+\node[reasoning] (tom) at (3.75,-8) {ToM Reasoning\\Rule-based + Learning};
+
+% ========== 第七行：ToM输出 ==========
+\node[reasoning] (intention) at (1.25,-9.5) {Intention\\Prediction};
+\node[reasoning] (goal) at (3.75,-9.5) {Goal\\Inference};
+\node[reasoning] (mental) at (6.25,-9.5) {Mental\\States};
+
+% ========== 第八行：规划 ==========
+\node[planning] (hrl) at (3.75,-11) {HRL Planner};
+
+% ========== 第九行：动作 ==========
+\node[planning] (navigate) at (0.75,-12.5) {Navigate};
+\node[planning] (buffer) at (2.25,-12.5) {Buffer};
+\node[planning] (support) at (3.75,-12.5) {Support};
+\node[planning] (hold) at (5.25,-12.5) {Hold};
+
+% ========== 右侧：训练模块 ==========
+\node[training] (trainpred) at (10,-5) {Predicate\\Training\\$\mathcal{L}_{BCE}$};
+\node[training] (trainrule) at (10,-6.5) {Rule\\Learning\\$\mathcal{L}_{rule}$};
+\node[training] (trainsem) at (10,-8) {Symbol\\Semantics\\$\mathcal{L}_{sem}$};
+
+% ========== 数据存储 ==========
+\node[data] (dataset) at (10,-2) {Training\\Data};
+
+% ========== 数据流箭头 ==========
+% 传感器到特征
+\draw[dataflow] (lidar) -- (geo);
+\draw[dataflow] (lidar) -- (lidarfeat);
+\draw[dataflow] (depth) -- (geo);
+\draw[dataflow] (depth) -- (visual);
+\draw[dataflow] (rgb) -- (visual);
+\draw[dataflow] (imu) -- (context);
+
+% 特征到融合
+\draw[dataflow] (geo) -- (fusion);
+\draw[dataflow] (visual) -- (fusion);
+\draw[dataflow] (lidarfeat) -- (fusion);
+\draw[dataflow] (context) -- (fusion);
+
+% 融合到符号接地
+\draw[dataflow] (fusion) -- (grounding);
+
+% 符号接地到谓词
+\draw[dataflow] (grounding) -- (close);
+\draw[dataflow] (grounding) -- (fast);
+\draw[dataflow] (grounding) -- (risk);
+
+% 谓词到ToM
+\draw[dataflow] (close) -- (tom);
+\draw[dataflow] (fast) -- (tom);
+\draw[dataflow] (risk) -- (tom);
+
+% ToM到输出
+\draw[dataflow] (tom) -- (intention);
+\draw[dataflow] (tom) -- (goal);
+\draw[dataflow] (tom) -- (mental);
+
+% ToM输出到规划
+\draw[dataflow] (intention) -- (hrl);
+\draw[dataflow] (goal) -- (hrl);
+\draw[dataflow] (mental) -- (hrl);
+
+% 规划到动作
+\draw[dataflow] (hrl) -- (navigate);
+\draw[dataflow] (hrl) -- (buffer);
+\draw[dataflow] (hrl) -- (support);
+\draw[dataflow] (hrl) -- (hold);
+
+% 训练数据流
+\draw[trainingflow] (dataset) -- (trainpred);
+\draw[trainingflow] (fusion) to[out=0,in=180] (trainpred);
+\draw[trainingflow] (grounding) to[out=0,in=180] (trainpred);
+\draw[trainingflow] (close) to[out=0,in=180] (trainrule);
+\draw[trainingflow] (fast) to[out=0,in=180] (trainrule);
+\draw[trainingflow] (risk) to[out=0,in=180] (trainrule);
+\draw[trainingflow] (intention) to[out=0,in=180] (trainsem);
+\draw[trainingflow] (goal) to[out=0,in=180] (trainsem);
+\draw[trainingflow] (mental) to[out=0,in=180] (trainsem);
+
+% 训练反馈
+\draw[feedback] (trainpred) to[out=180,in=0] (grounding);
+\draw[feedback] (trainrule) to[out=180,in=0] (tom);
+\draw[feedback] (trainsem) to[out=180,in=0] (tom);
+
+% ========== 背景框 ==========
+\begin{scope}[on background layer]
+    \node[fit=(lidar)(imu), fill=sensorblue!10, rounded corners=5pt, draw=sensorblue!50, thick] {};
+    \node[fit=(geo)(context), fill=featuregreen!10, rounded corners=5pt, draw=featuregreen!50, thick] {};
+    \node[fit=(grounding)(risk), fill=symbolorange!10, rounded corners=5pt, draw=symbolorange!50, thick] {};
+    \node[fit=(tom)(mental), fill=reasoningpurple!10, rounded corners=5pt, draw=reasoningpurple!50, thick] {};
+    \node[fit=(hrl)(hold), fill=planningred!10, rounded corners=5pt, draw=planningred!50, thick] {};
+    \node[fit=(dataset)(trainsem), fill=trainingyellow!10, rounded corners=5pt, draw=trainingyellow!50, thick] {};
+\end{scope}
+
+% ========== 标签 ==========
+\node[above=0.1cm of lidar] {\textbf{Sensors}};
+\node[above=0.1cm of geo] {\textbf{Feature Extraction}};
+\node[above=0.1cm of grounding] {\textbf{Symbolic Grounding}};
+\node[above=0.1cm of tom] {\textbf{ToM Reasoning}};
+\node[above=0.1cm of hrl] {\textbf{Planning}};
+\node[above=0.1cm of dataset] {\textbf{Training}};
+
+\end{tikzpicture}
+
+\end{document}
+

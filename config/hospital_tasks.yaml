@@ -1,0 +1,37 @@
+tasks:
+  - name: corridor_navigation
+    description: "Navigate main hospital corridor from entrance to elevator area"
+    start: [0.0, 0.0, 0.0]
+    goal: [0.0, 15.0, 0.0]
+    max_duration: 60.0
+    
+  - name: nurses_station_approach
+    description: "Approach nurses station while avoiding medical equipment"
+    start: [0.0, 0.0, 0.0]
+    goal: [0.0, 1.5, 0.0]
+    max_duration: 45.0
+    
+  - name: elevator_waiting
+    description: "Navigate to elevator area while avoiding obstacles and people"
+    start: [0.0, 0.0, 0.0]
+    goal: [-1.5, 19.5, 0.0]
+    max_duration: 90.0
+    
+  - name: room_entrance
+    description: "Navigate to patient room entrance, yield to medical staff"
+    start: [5.0, 0.0, 0.0]
+    goal: [-11.0, -10.0, 0.0]
+    max_duration: 75.0
+    
+  - name: hallway_crossing
+    description: "Cross main hallway while avoiding moving obstacles"
+    start: [-5.0, 5.0, 0.0]
+    goal: [5.0, 5.0, 0.0]
+    max_duration: 50.0
+    
+  - name: emergency_evasion
+    description: "Navigate around emergency equipment and staff"
+    start: [0.0, 10.0, 0.0]
+    goal: [0.0, 5.0, 0.0]
+    max_duration: 40.0
+

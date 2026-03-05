@@ -1,0 +1,9 @@
+,collisions,collisions,collisions,completion_time,completion_time,completion_time,social_violations,social_violations,social_violations
+method,deep_rl,nsn_tom,symbolic_planner,deep_rl,nsn_tom,symbolic_planner,deep_rl,nsn_tom,symbolic_planner
+scenario,,,,,,,,,
+cross_corridor,0.2,0.2,0.4,48.632,39.796,52.49400000000001,0.6,0.6,0.8
+cross_corridor_real,1.0,0.0,0.0,49.8,42.1,47.3,3.0,1.0,2.0
+crowd_crossing,0.2,0.2,0.4,59.374,49.674,65.974,1.4,0.0,1.4
+doorway_bottleneck,0.6,0.2,0.0,51.65,39.056,55.029999999999994,0.2,1.0,1.0
+social_hall,0.0,0.2,0.0,39.162,33.632,43.63,0.0,0.2,0.4
+social_hall_real,,0.0,,,37.3,,,0.5,

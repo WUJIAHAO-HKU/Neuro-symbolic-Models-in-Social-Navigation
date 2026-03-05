@@ -1,0 +1,21 @@
+scenarios:
+  - name: social_hall
+    description: "20x10m hall with random groups"
+    density: 0.5
+    episodes: 50
+    difficulty: medium
+  - name: cross_corridor
+    description: "Crossing corridor with bidirectional flows"
+    density: 0.7
+    episodes: 50
+    difficulty: high
+  - name: doorway_bottleneck
+    description: "Twin door bottleneck with opposing flows"
+    density: 0.9
+    episodes: 40
+    difficulty: high
+  - name: crowd_crossing
+    description: "High-density crossing scenario"
+    density: 1.2
+    episodes: 30
+    difficulty: extreme

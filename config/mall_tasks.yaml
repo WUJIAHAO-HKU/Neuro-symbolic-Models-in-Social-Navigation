@@ -1,0 +1,16 @@
+tasks:
+  - name: corridor_meet
+    description: "Navigate main corridor while meeting oncoming traffic"
+    start: [0.0, -12.0, 0.0]
+    goal: [0.0, 12.0, 0.0]
+    max_duration: 80.0
+  - name: doorway_yield
+    description: "Approach west door, yield to queue, pass when clear"
+    start: [-20.0, -2.0, 0.0]
+    goal: [20.0, 2.0, 0.0]
+    max_duration: 90.0
+  - name: crowd_crossing
+    description: "Traverse dense east lobby crowd"
+    start: [10.0, -12.0, 0.0]
+    goal: [10.0, 12.0, 0.0]
+    max_duration: 85.0

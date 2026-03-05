@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.env
+.venv
+env/
+venv/
+ENV/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# ROS/Colcon build artifacts
+build/
+install/
+log/
+devel/
+*.pyc
+
+# Model weights (large files) - comment out if you want to include them
+# *.pt
+# *.pth
+# *.weights
+
+# OS
+.DS_Store
+Thumbs.db
+*~
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+roslaunch*.log
+
+# Temporary files
+*.tmp
+*.bak

@@ -1,0 +1,220 @@
+\documentclass{article}
+\usepackage{tikz}
+\usetikzlibrary{shapes,arrows,positioning,fit,backgrounds,decorations.pathreplacing,calc,matrix}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{subcaption}
+
+% 定义颜色
+\definecolor{sensorblue}{RGB}{100,149,237}
+\definecolor{featuregreen}{RGB}{144,238,144}
+\definecolor{symbolorange}{RGB}{255,165,0}
+\definecolor{reasoningpurple}{RGB}{186,85,211}
+\definecolor{planningred}{RGB}{220,20,60}
+\definecolor{trainingyellow}{RGB}{255,215,0}
+
+\begin{document}
+
+\begin{figure}[htbp]
+\centering
+
+% ========== 子图1：整体系统架构 ==========
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\begin{tikzpicture}[
+    sensor/.style={rectangle, rounded corners=3pt, draw=black, fill=sensorblue!30, 
+                   text width=1.5cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    feature/.style={rectangle, rounded corners=3pt, draw=black, fill=featuregreen!30,
+                    text width=1.5cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    symbol/.style={rectangle, rounded corners=3pt, draw=black, fill=symbolorange!30,
+                   text width=1.5cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    reasoning/.style={rectangle, rounded corners=3pt, draw=black, fill=reasoningpurple!30,
+                      text width=1.5cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    planning/.style={rectangle, rounded corners=3pt, draw=black, fill=planningred!30,
+                     text width=1.5cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    arrow/.style={->, >=stealth, thick, color=blue!70},
+    scale=0.8, transform shape
+]
+
+\node[sensor] (lidar) at (0,0) {3D LiDAR};
+\node[sensor] (depth) at (2,0) {Depth};
+\node[sensor] (rgb) at (4,0) {RGB};
+\node[sensor] (imu) at (6,0) {IMU};
+
+\node[feature] (geo) at (0,-1.5) {Geometric};
+\node[feature] (visual) at (2,-1.5) {Visual};
+\node[feature] (lidarfeat) at (4,-1.5) {LiDAR};
+\node[feature] (context) at (6,-1.5) {Context};
+
+\node[feature] (fusion) at (3,-3) {Feature\\Fusion};
+
+\node[symbol] (grounding) at (3,-4.5) {Symbolic\\Grounding};
+
+\node[symbol] (close) at (1,-6) {CloseTo};
+\node[symbol] (fast) at (3,-6) {MovingFast};
+\node[symbol] (risk) at (5,-6) {HighRisk};
+
+\node[reasoning] (tom) at (3,-7.5) {ToM\\Reasoning};
+
+\node[planning] (hrl) at (3,-9) {HRL\\Planning};
+
+\node[planning] (action) at (3,-10.5) {Actions};
+
+\draw[arrow] (lidar) -- (geo);
+\draw[arrow] (lidar) -- (lidarfeat);
+\draw[arrow] (depth) -- (geo);
+\draw[arrow] (depth) -- (visual);
+\draw[arrow] (rgb) -- (visual);
+\draw[arrow] (imu) -- (context);
+\draw[arrow] (geo) -- (fusion);
+\draw[arrow] (visual) -- (fusion);
+\draw[arrow] (lidarfeat) -- (fusion);
+\draw[arrow] (context) -- (fusion);
+\draw[arrow] (fusion) -- (grounding);
+\draw[arrow] (grounding) -- (close);
+\draw[arrow] (grounding) -- (fast);
+\draw[arrow] (grounding) -- (risk);
+\draw[arrow] (close) -- (tom);
+\draw[arrow] (fast) -- (tom);
+\draw[arrow] (risk) -- (tom);
+\draw[arrow] (tom) -- (hrl);
+\draw[arrow] (hrl) -- (action);
+
+\end{tikzpicture}
+\caption{System Architecture}
+\label{fig:arch}
+\end{subfigure}
+\hfill
+% ========== 子图2：训练流程 ==========
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\begin{tikzpicture}[
+    data/.style={cylinder, shape border rotate=90, draw=black, fill=gray!30,
+                 text width=1.2cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    training/.style={rectangle, rounded corners=3pt, draw=black, fill=trainingyellow!30,
+                     text width=1.5cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    model/.style={rectangle, rounded corners=3pt, draw=black, fill=blue!30,
+                  text width=1.2cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    arrow/.style={->, >=stealth, thick, color=blue!70},
+    trainarrow/.style={->, >=stealth, thick, color=red!70, dashed},
+    scale=0.8, transform shape
+]
+
+\node[data] (data) at (0,0) {Sensor\\Data};
+
+\node[training] (feat) at (2.5,0) {Feature\\Extraction};
+
+\node[training] (label) at (5,0) {Label\\Generation};
+
+\node[model] (mlp) at (2.5,-2) {MLP\\Model};
+
+\node[training] (loss) at (5,-2) {Loss\\$\mathcal{L}$};
+
+\node[model] (trained) at (2.5,-4) {Trained\\Model};
+
+\draw[arrow] (data) -- (feat);
+\draw[arrow] (feat) -- (label);
+\draw[trainarrow] (feat) -- (mlp);
+\draw[trainarrow] (label) -- (loss);
+\draw[trainarrow] (mlp) -- (loss);
+\draw[arrow] (loss) to[out=270,in=90] (trained);
+\draw[trainarrow] (trained) to[out=90,in=270] (mlp);
+
+\end{tikzpicture}
+\caption{Training Pipeline}
+\label{fig:training}
+\end{subfigure}
+
+\vspace{0.5cm}
+
+% ========== 子图3：符号语义提取 ==========
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\begin{tikzpicture}[
+    feature/.style={rectangle, rounded corners=3pt, draw=black, fill=featuregreen!30,
+                    text width=1.2cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    symbol/.style={rectangle, rounded corners=3pt, draw=black, fill=symbolorange!30,
+                   text width=1.2cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    semantic/.style={ellipse, draw=black, fill=purple!30,
+                     text width=1.2cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    arrow/.style={->, >=stealth, thick, color=blue!70},
+    scale=0.8, transform shape
+]
+
+\node[feature] (f1) at (0,0) {$\mathbf{f}_1$};
+\node[feature] (f2) at (1.5,0) {$\mathbf{f}_2$};
+\node[feature] (f3) at (3,0) {$\mathbf{f}_3$};
+\node[feature] (fn) at (4.5,0) {$\mathbf{f}_n$};
+
+\node[symbol] (p1) at (0,-1.5) {$p_1$};
+\node[symbol] (p2) at (1.5,-1.5) {$p_2$};
+\node[symbol] (p3) at (3,-1.5) {$p_3$};
+\node[symbol] (pn) at (4.5,-1.5) {$p_n$};
+
+\node[semantic] (s1) at (0,-3) {CloseTo};
+\node[semantic] (s2) at (1.5,-3) {MovingFast};
+\node[semantic] (s3) at (3,-3) {HighRisk};
+\node[semantic] (sn) at (4.5,-3) {$\cdots$};
+
+\draw[arrow] (f1) -- (p1);
+\draw[arrow] (f2) -- (p2);
+\draw[arrow] (f3) -- (p3);
+\draw[arrow] (fn) -- (pn);
+
+\draw[arrow] (p1) -- (s1);
+\draw[arrow] (p2) -- (s2);
+\draw[arrow] (p3) -- (s3);
+\draw[arrow] (pn) -- (sn);
+
+\end{tikzpicture}
+\caption{Symbol Semantics}
+\label{fig:symbols}
+\end{subfigure}
+\hfill
+% ========== 子图4：ToM推理流程 ==========
+\begin{subfigure}[b]{0.48\textwidth}
+\centering
+\begin{tikzpicture}[
+    symbol/.style={rectangle, rounded corners=3pt, draw=black, fill=symbolorange!30,
+                   text width=1.2cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    reasoning/.style={rectangle, rounded corners=3pt, draw=black, fill=reasoningpurple!30,
+                      text width=1.2cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    rule/.style={rectangle, rounded corners=3pt, draw=black, fill=yellow!30,
+                 text width=1.2cm, text centered, minimum height=0.6cm, font=\scriptsize},
+    arrow/.style={->, >=stealth, thick, color=blue!70},
+    scale=0.8, transform shape
+]
+
+\node[symbol] (close) at (0,0) {CloseTo};
+\node[symbol] (fast) at (1.5,0) {MovingFast};
+\node[symbol] (risk) at (3,0) {HighRisk};
+
+\node[rule] (rule1) at (0,-1.5) {Rule 1};
+\node[rule] (rule2) at (1.5,-1.5) {Rule 2};
+\node[rule] (rule3) at (3,-1.5) {Rule 3};
+
+\node[reasoning] (intent) at (0,-3) {Intention};
+\node[reasoning] (goal) at (1.5,-3) {Goal};
+\node[reasoning] (mental) at (3,-3) {Mental\\State};
+
+\draw[arrow] (close) -- (rule1);
+\draw[arrow] (fast) -- (rule2);
+\draw[arrow] (risk) -- (rule3);
+
+\draw[arrow] (rule1) -- (intent);
+\draw[arrow] (rule2) -- (goal);
+\draw[arrow] (rule3) -- (mental);
+
+\end{tikzpicture}
+\caption{ToM Reasoning}
+\label{fig:tom}
+\end{subfigure}
+
+\caption{NSN-TOM System Architecture: (a) Overall system flow from sensors to actions, 
+(b) Training pipeline for learning predicates, (c) Symbol semantics extraction from features, 
+and (d) Theory of Mind reasoning process.}
+\label{fig:system_architecture}
+\end{figure}
+
+\end{document}
+

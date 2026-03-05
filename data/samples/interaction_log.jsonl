@@ -1,0 +1,6 @@
+{"predicate": "CloseTo", "confidence": 0.85, "human": "p1", "context": {"speed": 0.4}, "action": "increase_distance", "feedback": 1}
+{"predicate": "CloseTo", "confidence": 0.92, "human": "p2", "context": {"speed": 0.6}, "action": "increase_distance", "feedback": 1}
+{"predicate": "MovingFast", "confidence": 0.77, "human": "p3", "context": {"heading": "same"}, "action": "yield", "feedback": 1}
+{"predicate": "MovingFast", "confidence": 0.45, "human": "p4", "context": {"heading": "opposite"}, "action": "yield", "feedback": 0}
+{"predicate": "GroupConversation", "confidence": 0.66, "human": "group_a", "context": {"size": 3}, "action": "avoid_group", "feedback": 1}
+{"predicate": "GroupConversation", "confidence": 0.52, "human": "group_b", "context": {"size": 4}, "action": "avoid_group", "feedback": 1}

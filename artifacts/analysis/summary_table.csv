@@ -1,0 +1,7 @@
+,collisions,collisions,collisions,completion_time,completion_time,completion_time,social_violations,social_violations,social_violations
+method,baseline1,baseline2,our_method,baseline1,baseline2,our_method,baseline1,baseline2,our_method
+scenario,,,,,,,,,
+crowded_room,1.9,0.8,0.2,30.842000000000002,26.654000000000003,18.009,1.0,0.8,0.1
+mixed,1.8,0.7,0.7,31.776,24.171,18.490000000000002,1.2,0.6,0.2
+narrow_corridor,1.9,1.4,0.4,30.506,26.238,18.759999999999998,0.9,0.9,0.4
+static_obstacles,2.2,0.8,0.4,31.21,25.213,16.476,1.2,0.8,0.1

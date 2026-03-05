@@ -1,0 +1,6 @@
+scenario,method,completion_time,path_length,collisions,min_distance,social_violations,explanation_score,episode
+social_hall_real,nsn_tom,38.2,24.5,0,0.65,1,4.7,0
+social_hall_real,nsn_tom,36.4,23.9,0,0.71,0,4.6,1
+cross_corridor_real,nsn_tom,42.1,26.0,0,0.6,1,4.5,0
+cross_corridor_real,deep_rl,49.8,27.5,1,0.4,3,2.5,0
+cross_corridor_real,symbolic_planner,47.3,28.2,0,0.5,2,3.5,0

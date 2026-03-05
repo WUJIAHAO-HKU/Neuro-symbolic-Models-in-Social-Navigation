@@ -1,0 +1,1 @@
+timestamp,task,pose_x,pose_y,goal_x,goal_y,action,linear_cmd,angular_cmd,predicates
