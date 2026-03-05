@@ -23,6 +23,7 @@ install/
 log/
 devel/
 *.pyc
+unitree_ros/
 
 # Model weights (large files) - comment out if you want to include them
 # *.pt
